@@ -27,6 +27,23 @@ const PLATFORM_NAMES: Record<string, string> = {
   arcade: "Arcade",
 };
 
+const EMULATOR_NAMES: Record<string, string> = {
+  bluestacks: "BlueStacks",
+  duckstation: "DuckStation",
+  melonds: "melonDS",
+  mgba: "mGBA",
+  pcsx2: "PCSX2",
+  ppsspp: "PPSSPP",
+  retroarch: "RetroArch",
+  rpcs3: "RPCS3",
+};
+
+/** Emuladores con los que se abre el juego, sin repetir. */
+export function emulators(launch: { emulator: string | null }[]) {
+  const ids = [...new Set(launch.flatMap((l) => l.emulator ?? []))];
+  return ids.map((id) => EMULATOR_NAMES[id] ?? id[0].toUpperCase() + id.slice(1)).join(", ");
+}
+
 /** Las plataformas de PC van primero; las demás, por nombre. */
 const FIRST = ["steam", "pc", "epic", "gog"];
 

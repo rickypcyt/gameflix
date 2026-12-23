@@ -11,6 +11,7 @@ import {
   type Snapshot,
 } from "./api";
 import { Card, Details, Hero, Row, type Actions } from "./components";
+import { GenrePicker } from "./GenrePicker";
 import { InfoDialog } from "./InfoDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
 import { platformName, searchable, sortPlatforms } from "./format";
@@ -23,6 +24,7 @@ export default function App() {
   const [platform, setPlatform] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
+  const [genresOpen, setGenresOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [infoId, setInfoId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -93,7 +95,8 @@ export default function App() {
   };
   const pad = useGamepad({
     back: () => {
-      if (infoId) setInfoId(null);
+      if (genresOpen) setGenresOpen(false);
+      else if (infoId) setInfoId(null);
       else if (openId) setOpenId(null);
       else {
         goTo(null);
@@ -163,16 +166,22 @@ export default function App() {
             {updating ? "Actualizando…" : `Actualizar a ${update}`}
           </button>
         )}
-        <select
-          aria-label="Género"
-          value={activeGenre}
-          onChange={(e) => setGenre(e.target.value)}
-        >
-          <option value="">Todos los géneros</option>
-          {genres.map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </select>
+        {genres.length > 0 && (
+          <GenrePicker
+            genres={genres.map((name) => ({
+              name,
+              count: inPlatform.filter((g) => g.genres.includes(name)).length,
+            }))}
+            total={inPlatform.length}
+            value={activeGenre}
+            open={genresOpen}
+            setOpen={setGenresOpen}
+            onChange={(name) => {
+              setGenre(name);
+              window.scrollTo(0, 0);
+            }}
+          />
+        )}
         <input
           type="search"
           placeholder="Buscar"
@@ -207,7 +216,8 @@ export default function App() {
         ) : browsing ? (
           <>
             <h1 className="page-title">
-              {current ? platformName(current, names) : "Resultados"}
+              {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
+                "Resultados"}
               <span className="count">{results.length}</span>
             </h1>
             <div className="grid">

@@ -154,6 +154,8 @@ pub fn resolve(data: &Path, p: &str) -> PathBuf {
 #[derive(Debug, Clone, Serialize)]
 pub struct LaunchView {
     pub label: String,
+    /// Id del emulador que lo abre, si usa uno.
+    pub emulator: Option<String>,
     /// Motivo por el que no se puede lanzar, si lo hay.
     pub problem: Option<String>,
 }
@@ -197,7 +199,16 @@ fn launch_view(lib: &Library, data: &Path, l: &Launch) -> LaunchView {
             (label, emulator.clone(), problem)
         }
     };
+    let emulator = match l {
+        Launch::Emulator { emulator, .. } => Some(emulator.clone()),
+        // BlueStacks abre los juegos de Android como un exe con argumentos.
+        Launch::Exe { path, .. } if path.to_lowercase().ends_with("hd-player.exe") => {
+            Some("bluestacks".to_owned())
+        }
+        _ => None,
+    };
     LaunchView {
+        emulator,
         label: label.clone().unwrap_or(fallback),
         problem,
     }

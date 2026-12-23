@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Game, type GameState } from "./api";
-import { hue, playTime } from "./format";
+import { emulators, hue, playTime } from "./format";
 
 export interface Actions {
   open: (game: Game) => void;
@@ -70,6 +70,7 @@ export function Card({ game, actions }: { game: Game; actions: Actions }) {
   const noCover = !game.cover || failed === game.cover;
   const running = actions.isRunning(game);
   const broken = game.launch.every((l) => l.problem);
+  const emulator = emulators(game.launch);
   const details = [playTime(actions.stateOf(game).playSeconds), game.genres[0]].filter(Boolean);
   return (
     <div className="card" style={tint(game)} data-game={game.id}>
@@ -78,6 +79,7 @@ export function Card({ game, actions }: { game: Game; actions: Actions }) {
         <Img className="card-cover" src={game.cover} onMissing={() => setFailed(game.cover)} />
         {running && <span className="badge live">Jugando</span>}
         {!running && broken && <span className="badge">No encontrado</span>}
+        {!running && !broken && emulator && <span className="badge">{emulator}</span>}
         <span className="card-info">
           <strong>{game.title}</strong>
           <small>{details.join(" · ")}</small>
@@ -162,6 +164,7 @@ function Meta({ game, actions }: { game: Game; actions: Actions }) {
     actions.platform(game.platform),
     game.year,
     game.developer,
+    emulators(game.launch) && `Se abre con ${emulators(game.launch)}`,
     playTime(actions.stateOf(game).playSeconds),
   ].filter(Boolean);
   return <p className="meta">{parts.join(" · ")}</p>;

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 export interface LaunchOption {
   label: string;
+  emulator: string | null;
   problem: string | null;
 }
 

@@ -20,7 +20,7 @@ const STICK = 0.55;
 const topDialog = () => [...document.querySelectorAll<HTMLElement>("dialog[open]")].pop();
 
 function targets(root: ParentNode) {
-  const selector = "button:not(:disabled):not([tabindex='-1']), input, select, summary";
+  const selector = "button:not(:disabled):not([tabindex='-1']), input, summary";
   return [...root.querySelectorAll<HTMLElement>(selector)].filter(
     (e) => !e.matches(".arrow, .card-warning, .row .link") && e.getClientRects().length > 0,
   );
@@ -93,11 +93,7 @@ export function move(direction: Direction) {
 }
 
 function press(element: Element | null) {
-  if (element instanceof HTMLSelectElement) {
-    // Un desplegable nativo no se maneja con mando: pasa a la opción siguiente.
-    element.selectedIndex = (element.selectedIndex + 1) % element.options.length;
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-  } else if (element instanceof HTMLElement && element !== document.body) {
+  if (element instanceof HTMLElement && element !== document.body) {
     element.click();
   } else {
     focusFirst();
@@ -197,7 +193,7 @@ export function useGamepad(actions: PadActions) {
       if (!direction || e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as Element;
       const typing = target.matches("input") && (direction === "left" || direction === "right");
-      if (typing || target.matches("select")) return;
+      if (typing) return;
       e.preventDefault();
       move(direction as Direction);
     };
