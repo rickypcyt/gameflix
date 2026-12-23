@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   checkUpdate,
   getSnapshot,
@@ -30,6 +31,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   const refresh = useCallback(() => {
     getSnapshot().then(setData, (e) => setToast(String(e)));
@@ -144,6 +146,23 @@ export default function App() {
   const openGame = games.find((g) => g.id === openId);
   const infoGame = games.find((g) => g.id === infoId);
 
+  const lookForUpdate = async () => {
+    setChecking(true);
+    try {
+      const found = await checkUpdate();
+      setUpdate(found);
+      setToast(
+        found
+          ? `Hay una versión nueva: ${found}`
+          : `Ya tienes la última versión (${await getVersion()})`,
+      );
+    } catch (e) {
+      setToast(`No se pudo buscar actualizaciones: ${e}`);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const runUpdate = () => {
     setUpdating(true);
     installUpdate().catch((e) => {
@@ -168,9 +187,29 @@ export default function App() {
             </button>
           ))}
         </div>
-        {update && (
+        {update ? (
           <button className="update" disabled={updating} onClick={runUpdate}>
             {updating ? "Actualizando…" : `Actualizar a ${update}`}
+          </button>
+        ) : (
+          <button
+            className="check-update"
+            title="Buscar actualizaciones"
+            aria-label="Buscar actualizaciones"
+            aria-busy={checking}
+            disabled={checking}
+            onClick={lookForUpdate}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         )}
         {genres.length > 0 && (

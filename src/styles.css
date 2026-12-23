@@ -31,6 +31,11 @@ nav {
 .tabs [aria-current="true"] { font-weight: 600; }
 .update { height: 34px; padding: 0 14px; border-radius: 6px; background: var(--accent); font-weight: 600; white-space: nowrap; }
 .update:disabled { opacity: 0.6; }
+.check-update { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: #17171ee0; }
+.check-update:hover { border-color: #4a4a58; }
+.check-update svg { width: 18px; }
+.check-update[aria-busy="true"] svg { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
 nav input {
   height: 34px; width: 170px; padding: 0 12px; border-radius: 6px;
   border: 2px solid var(--accent); background: #3a1418;
