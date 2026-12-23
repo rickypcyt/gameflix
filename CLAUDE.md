@@ -20,6 +20,6 @@ Los datos del usuario están en `Documentos\Gameflix`, nunca en el repositorio. 
 
 ## Publicar una versión
 
-`npm version patch` (o `minor`) y `git push --follow-tags`. La etiqueta `v*` lanza `.github/workflows/release.yml`, que prueba, compila, firma y publica la release. Las apps instaladas ofrecen la actualización al abrirse.
+`npm version patch` (o `minor`) y `git push --follow-tags`. Cada subida a `main` lanza `.github/workflows/release.yml`, que prueba y, si la versión de `package.json` aún no está publicada, la compila, firma y publica. Las apps instaladas ofrecen la actualización al abrirse.
 
 La versión sale solo de `package.json`. La clave de firma es el secreto `TAURI_SIGNING_PRIVATE_KEY`: si se pierde, las apps instaladas no podrán actualizarse solas.
