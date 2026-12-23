@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Se copia en la carpeta de datos para que Claude sepa gestionar la biblioteca.
 const LIBRARY_GUIDE: &str = include_str!("../library-guide.md");
@@ -113,20 +113,35 @@ fn data_dir(handle: &AppHandle) -> tauri::Result<PathBuf> {
 /// Versión nueva disponible, si la hay.
 #[tauri::command]
 async fn check_update(handle: AppHandle) -> Result<Option<String>, String> {
-    let updater = handle.updater().map_err(|e| e.to_string())?;
-    let update = updater.check().await.map_err(|e| e.to_string())?;
-    Ok(update.map(|u| u.version))
+    Ok(find_update(&handle).await?.map(|u| u.version))
+}
+
+/// GitHub tarda varios minutos en apuntar `releases/latest/download` a una
+/// versión nueva. Su API responde al momento; si falla, se usa ese enlace.
+async fn find_update(handle: &AppHandle) -> Result<Option<Update>, String> {
+    const REPO: &str = "rickypcyt/gameflix";
+    let http = handle.state::<App>().http.clone();
+    let tag = async {
+        let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+        let release: serde_json::Value =
+            http.get(url).send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
+        release["tag_name"].as_str().map(str::to_owned)
+    }
+    .await;
+    let mut builder = handle.updater_builder();
+    if let Some(tag) = tag {
+        let url = format!("https://github.com/{REPO}/releases/download/{tag}/latest.json");
+        let url = url.parse().map_err(|_| "Versión no válida".to_owned())?;
+        builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
+    }
+    let updater = builder.build().map_err(|e| e.to_string())?;
+    updater.check().await.map_err(|e| e.to_string())
 }
 
 /// Descarga, comprueba la firma e instala. El instalador reabre la app.
 #[tauri::command]
 async fn install_update(handle: AppHandle) -> Result<(), String> {
-    let updater = handle.updater().map_err(|e| e.to_string())?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("Ya tienes la última versión")?;
+    let update = find_update(&handle).await?.ok_or("Ya tienes la última versión")?;
     update
         .download_and_install(|_, _| {}, || {})
         .await
