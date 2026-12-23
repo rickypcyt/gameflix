@@ -120,8 +120,7 @@ main.browse { padding: 88px var(--edge) 60px; }
 .card:hover .card-open { box-shadow: 0 12px 30px #000b; }
 .card-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; font-weight: 700; font-size: 18px; overflow-wrap: anywhere; }
 .card-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.wide { object-fit: contain; }
-.card-cover.wide { padding: 10px; }
+.card-cover.wide { object-fit: contain; padding: 10px; }
 .card-warning {
   position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 8px;
   background: #ffb703; color: #201600; font-size: 18px; line-height: 1;
@@ -168,7 +167,14 @@ main.browse { padding: 88px var(--edge) 60px; }
 .notice.error { background: #5a1a1c; }
 .toast { position: fixed; z-index: 20; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 12px 20px; border-radius: 8px; background: #f4f4f6; color: #111; }
 
-@media (max-width: 900px) { nav input { width: 130px; } }
+/* En ventanas medianas las plataformas ocupan su propia fila. */
+@media (max-width: 1100px) {
+  nav { height: 104px; flex-wrap: wrap; align-content: center; gap: 6px 14px; background: linear-gradient(#0b0b0ff2 75%, #0b0b0f00); }
+  .brand { margin-right: auto; }
+  .tabs { order: 1; flex: 0 0 100%; }
+  main.browse { padding-top: 124px; }
+  .notice { margin-top: 112px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .btn.warn { justify-self: start; background: #ffb703; color: #201600; }
@@ -192,3 +198,9 @@ main.browse { padding: 88px var(--edge) 60px; }
   padding: 12px var(--edge); background: #0b0b0fe6; color: var(--muted); font-size: 14px;
 }
 .hints b { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 99px; background: #fff; color: #111; text-align: center; font-size: 12px; }
+
+.controls summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.controls dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 20px; margin: 12px 0 0; }
+.controls div { display: flex; align-items: center; gap: 10px; }
+.controls dt { padding: 2px 9px; border: 1px solid #4a4a58; border-bottom-width: 3px; border-radius: 6px; background: var(--line); font-size: 13px; white-space: nowrap; }
+.controls dd { margin: 0; color: var(--muted); }

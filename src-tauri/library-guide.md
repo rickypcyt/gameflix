@@ -42,6 +42,7 @@ Obligatorios: `id`, `title`, `platform` y `launch`. Omite lo que no sepas.
 - `platform`: cada valor distinto es una sección. Los ids habituales (`steam`, `pc`, `epic`, `gog`, `ps1`, `ps2`, `psp`, `gba`, `nds`, `switch`…) ya tienen nombre; usa `platforms` para otros o para renombrarlos.
 - Rutas: con `/`, absolutas o relativas a esta carpeta. Las imágenes también admiten `https://`.
 - Carátulas y datos: si faltan, la app los busca sola por el título exacto (y el nombre de la ROM) y guarda las imágenes en local. Pon `cover` solo si conoces una imagen segura.
+- `controls` (opcional, en un emulador o en un juego): lista de parejas `["tecla", "acción"]` que se muestra en la ficha, p. ej. `[["K", "A"], ["Enter", "Start"]]`. Los del juego sustituyen a los del emulador. Es solo informativo: no configura el emulador.
 
 `launch` es un objeto, o una lista si hay varias formas de abrir el mismo juego (la primera es la predeterminada; ponles `label`):
 

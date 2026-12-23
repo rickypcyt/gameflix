@@ -21,6 +21,8 @@ export interface Game {
   logo: string | null;
   screenshots: string[];
   launch: LaunchOption[];
+  /** Parejas de tecla y acción. */
+  controls: [string, string][];
   customInfo: boolean;
 }
 

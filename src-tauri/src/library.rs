@@ -11,6 +11,9 @@ pub struct Emulator {
     pub exe: String,
     #[serde(default = "rom_only")]
     pub args: Vec<String>,
+    /// Parejas de tecla y acción que se muestran en la ficha.
+    #[serde(default)]
+    pub controls: Vec<(String, String)>,
 }
 
 fn rom_only() -> Vec<String> {
@@ -60,6 +63,9 @@ pub struct Game {
     pub logo: Option<String>,
     #[serde(default)]
     pub screenshots: Vec<String>,
+    /// Si está vacío se usan los controles del emulador.
+    #[serde(default)]
+    pub controls: Vec<(String, String)>,
     #[serde(deserialize_with = "one_or_many")]
     pub launch: Vec<Launch>,
 }
@@ -176,8 +182,23 @@ pub struct GameView {
     pub logo: Option<String>,
     pub screenshots: Vec<String>,
     pub launch: Vec<LaunchView>,
+    pub controls: Vec<(String, String)>,
     /// Los datos se eligieron a mano en el buscador.
     pub custom_info: bool,
+}
+
+fn controls(lib: &Library, game: &Game) -> Vec<(String, String)> {
+    if !game.controls.is_empty() {
+        return game.controls.clone();
+    }
+    game.launch
+        .iter()
+        .find_map(|l| match l {
+            Launch::Emulator { emulator, .. } => lib.emulators.get(emulator),
+            _ => None,
+        })
+        .map(|e| e.controls.clone())
+        .unwrap_or_default()
 }
 
 fn launch_view(lib: &Library, data: &Path, l: &Launch) -> LaunchView {
@@ -275,6 +296,7 @@ pub fn view(
                     .filter_map(&local)
                     .collect(),
                 launch: g.launch.iter().map(|l| launch_view(lib, data, l)).collect(),
+                controls: controls(lib, g),
                 custom_info: meta.manual,
             }
         })
@@ -318,6 +340,19 @@ mod tests {
         assert_eq!(lib.games[0].launch.len(), 1);
         assert_eq!(lib.games[1].launch.len(), 2);
         assert_eq!(lib.emulators["pcsx2"].args, ["{rom}"]);
+    }
+
+    #[test]
+    fn game_controls_replace_the_emulator_ones() {
+        let lib = parse(
+            r#"{"emulators":{"e":{"exe":"e.exe","controls":[["K","A"]]}},"games":[
+            {"id":"a","title":"A","platform":"wii","launch":{"type":"emulator","emulator":"e","rom":"a"}},
+            {"id":"b","title":"B","platform":"wii","controls":[["K","Saltar"]],
+             "launch":{"type":"emulator","emulator":"e","rom":"b"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(controls(&lib, &lib.games[0]), [("K".to_owned(), "A".to_owned())]);
+        assert_eq!(controls(&lib, &lib.games[1]), [("K".to_owned(), "Saltar".to_owned())]);
     }
 
     #[test]

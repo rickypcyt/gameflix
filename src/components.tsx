@@ -265,6 +265,19 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
             </p>
           )}
           {game.description && <p>{game.description}</p>}
+          {game.controls.length > 0 && (
+            <details className="controls">
+              <summary>Controles con teclado</summary>
+              <dl>
+                {game.controls.map(([key, action]) => (
+                  <div key={key}>
+                    <dt>{key}</dt>
+                    <dd>{action}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
           <div className="chips">
             {[...game.genres, ...game.tags].map((t) => (
               <span key={t}>{t}</span>
