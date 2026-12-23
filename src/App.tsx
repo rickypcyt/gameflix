@@ -10,7 +10,7 @@ import {
   type Game,
   type Snapshot,
 } from "./api";
-import { Card, Details, Hero, Row, type Actions } from "./components";
+import { Card, Details, Hero, NowPlaying, Row, type Actions } from "./components";
 import { GenrePicker } from "./GenrePicker";
 import { InfoDialog } from "./InfoDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
@@ -54,6 +54,13 @@ export default function App() {
   }, [toast]);
 
   const games = useMemo(() => [...(data?.games ?? [])].sort(byTitle), [data]);
+
+  const playing = games.filter((g) => data?.running.includes(g.id));
+  const playingIds = playing.map((g) => g.id).join();
+  // Al empezar un juego se sube al panel de controles, para verlo al volver.
+  useEffect(() => {
+    if (playingIds) window.scrollTo(0, 0);
+  }, [playingIds]);
 
   const names = data?.platforms ?? {};
   const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
@@ -206,6 +213,10 @@ export default function App() {
           </details>
         )}
 
+        {playing.map((g) => (
+          <NowPlaying key={g.id} game={g} actions={actions} />
+        ))}
+
         {!featured ? (
           <div className="empty">
             <h1>Tu biblioteca está vacía</h1>
@@ -229,7 +240,7 @@ export default function App() {
           </>
         ) : (
           <>
-            <Hero game={featured} actions={actions} />
+            {playing.length === 0 && <Hero game={featured} actions={actions} />}
             {recent.length > 0 && (
               <Row title="Seguir jugando" games={recent.slice(0, 20)} actions={actions} />
             )}
