@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Game, type GameState } from "./api";
+import { Controls } from "./Controls";
 import { emulators, hue, playTime } from "./format";
 
 export interface Actions {
@@ -187,26 +188,6 @@ export function Hero({ game, actions }: { game: Game; actions: Actions }) {
         </div>
       </div>
     </section>
-  );
-}
-
-/** Cada acción puede ser "botón · qué hace" o solo el botón. */
-function Controls({ game }: { game: Game }) {
-  return (
-    <dl className="keys">
-      {game.controls.map(([key, action]) => {
-        const [button, ...does] = action.split(" · ");
-        return (
-          <div key={key}>
-            <dt>{key}</dt>
-            <dd>
-              {does.length > 0 && <strong>{does.join(" · ")}</strong>}
-              <span>{button}</span>
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
   );
 }
 

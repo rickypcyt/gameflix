@@ -197,14 +197,41 @@ main.browse { padding: 88px var(--edge) 60px; }
 .hints b { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 99px; background: #fff; color: #111; text-align: center; font-size: 12px; }
 
 .controls summary { width: fit-content; cursor: pointer; font-weight: 600; }
-.controls .keys { margin-top: 14px; }
-.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 8px; margin: 0; }
-.keys div { display: grid; grid-template-columns: 118px 1fr; align-items: center; gap: 12px; min-height: 50px; padding: 6px 12px; border-radius: 8px; background: #ffffff0d; }
-.keys dt { justify-self: start; padding: 2px 9px; border: 1px solid #4a4a58; border-bottom-width: 3px; border-radius: 6px; background: var(--line); font-size: 13px; }
-.keys dd { display: grid; margin: 0; line-height: 1.25; }
-.keys dd strong { font-weight: 600; font-size: 15px; }
-.keys dd span { color: var(--muted); font-size: 13px; }
-.keys dd span:only-child { color: inherit; font-size: 15px; }
+.controls .pad-map { margin-top: 14px; }
+.pad-map { min-width: 0; }
+.pad-map h2 { margin: 20px 0 10px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.binds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.binds li {
+  display: grid; grid-template-columns: 96px 16px 60px 1fr; align-items: center; gap: 10px; min-height: 80px; padding: 8px 14px;
+  border: 1px solid #ffffff14; border-radius: 12px; background: linear-gradient(#ffffff12, #ffffff08);
+}
+.binds .input, .binds .output { display: grid; place-items: center; }
+.binds li:not(:has(.output)) .does { grid-column: 2 / -1; }
+.does { font-size: 16px; font-weight: 600; line-height: 1.25; }
+.pad-button { display: block; height: 46px; }
+.arrow-to { width: 9px; height: 9px; border: solid #ffffff59; border-width: 2.5px 2.5px 0 0; rotate: 45deg; }
+.binds.small { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
+.binds.small li { grid-template-columns: 78px 12px 46px 1fr; min-height: 58px; padding: 6px 10px; opacity: 0.75; }
+.binds.small .pad-button { height: 32px; }
+.binds.small .does { color: var(--muted); font-size: 14px; font-weight: 400; }
+
+/* Teclas con relieve, como las de un teclado de verdad. */
+.key {
+  display: inline-grid; place-items: center; box-sizing: border-box; min-width: 38px; height: 38px; padding: 0 8px; border-radius: 7px;
+  background: linear-gradient(#ffffff, #dfe1e9); color: #16161c; font: 700 17px "Segoe UI Variable", "Segoe UI", sans-serif; white-space: nowrap;
+  box-shadow: 0 0 0 1px #a9acba, 0 4px 0 #8d90a0, 0 6px 8px #0008, inset 0 1px 0 #fff;
+}
+.key.mid { min-width: 78px; font-size: 13px; }
+.key.space { width: 96px; font-size: 13px; }
+.keys-row { display: flex; gap: 5px; }
+.keys-cross { display: grid; grid-template-columns: repeat(3, 28px); gap: 5px 3px; }
+.keys-cross .key { min-width: 0; width: 28px; height: 27px; padding: 0; border-radius: 6px; font-size: 13px; box-shadow: 0 0 0 1px #a9acba, 0 3px 0 #8d90a0, 0 4px 6px #0008; }
+.keys-cross .key:first-child { grid-column: 2; }
+.keys-cross .key:nth-child(2) { grid-column: 1; }
+.binds.small .key { height: 30px; min-width: 30px; font-size: 14px; }
+.binds.small .key.mid, .binds.small .key.space { min-width: 0; width: 78px; padding: 0 4px; font-size: 11px; }
+.binds.small .keys-cross { grid-template-columns: repeat(3, 22px); }
+.binds.small .keys-cross .key { width: 22px; height: 20px; min-width: 0; font-size: 11px; }
 
 .now {
   display: grid; grid-template-columns: 180px 1fr; grid-template-rows: auto 1fr; gap: 20px 28px; padding: 92px var(--edge) 34px;
@@ -227,5 +254,5 @@ main.browse { padding: 88px var(--edge) 60px; }
   /* Carátula pequeña junto al título y los controles a todo el ancho. */
   .now { grid-template-columns: 84px 1fr; gap: 18px; padding-top: 120px; }
   .now-cover { grid-row: auto; }
-  .now .keys { grid-column: 1 / -1; }
+  .now .pad-map { grid-column: 1 / -1; }
 }
