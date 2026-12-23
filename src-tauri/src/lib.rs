@@ -127,9 +127,6 @@ async fn install_update(handle: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
         .ok_or("Ya tienes la última versión")?;
-    if !handle.state::<App>().inner.lock().unwrap().running.is_empty() {
-        return Err("Cierra el juego antes de actualizar, para no perder el tiempo jugado".into());
-    }
     update
         .download_and_install(|_, _| {}, || {})
         .await
