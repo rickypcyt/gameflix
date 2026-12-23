@@ -1,0 +1,39 @@
+[package]
+name = "gameflix"
+version = "0.1.0"
+description = "Launcher personal de juegos"
+edition = "2024"
+
+[lib]
+name = "gameflix_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+winreg = "0.56.0"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["time"] }
+
+# Sin símbolos de depuración: ahorra varios GB en disco.
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+incremental = true
+
+# El código propio no necesita optimización máxima, y así recompila mucho antes.
+[profile.release.package.gameflix]
+opt-level = 1
+codegen-units = 256

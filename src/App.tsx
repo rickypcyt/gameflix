@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  checkUpdate,
+  getSnapshot,
+  installUpdate,
+  onChanged,
+  play,
+  setFavorite,
+  toggleFullscreen,
+  type Game,
+  type Snapshot,
+} from "./api";
+import { Card, Details, Hero, Row, type Actions } from "./components";
+import { InfoDialog } from "./InfoDialog";
+import { focusFirst, useGamepad } from "./useGamepad";
+import { platformName, searchable, sortPlatforms } from "./format";
+
+const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null };
+const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
+
+export default function App() {
+  const [data, setData] = useState<Snapshot | null>(null);
+  const [platform, setPlatform] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [genre, setGenre] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [infoId, setInfoId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [update, setUpdate] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  const refresh = useCallback(() => {
+    getSnapshot().then(setData, (e) => setToast(String(e)));
+  }, []);
+
+  useEffect(() => {
+    const unlisten = onChanged(refresh);
+    // Se pide después de suscribirse para no perder un cambio intermedio.
+    unlisten.then(refresh, (e) => setToast(String(e)));
+    return () => void unlisten.then((stop) => stop());
+  }, [refresh]);
+
+  useEffect(() => {
+    // Sin conexión no hay aviso: no poder comprobarlo no impide jugar.
+    checkUpdate().then(setUpdate, (e) => console.warn("Actualizaciones:", e));
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const games = useMemo(() => [...(data?.games ?? [])].sort(byTitle), [data]);
+
+  const names = data?.platforms ?? {};
+  const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
+  // La plataforma elegida puede desaparecer al editar el JSON.
+  const current = platform && platforms.includes(platform) ? platform : null;
+
+  const goTo = (id: string | null) => {
+    setPlatform(id);
+    setGenre("");
+    setQuery("");
+    window.scrollTo(0, 0);
+  };
+
+  const actions: Actions = {
+    open: (g) => setOpenId(g.id),
+    findInfo: (g) => {
+      setOpenId(null);
+      setInfoId(g.id);
+    },
+    play: (g, option) => {
+      setOpenId(null);
+      // Sin elección explícita, la primera forma de lanzarlo que funcione.
+      const usable = g.launch.findIndex((l) => !l.problem);
+      play(g.id, option ?? Math.max(usable, 0)).then(
+        () => setToast(`Abriendo ${g.title}…`),
+        (e) => setToast(String(e)),
+      );
+    },
+    toggleFavorite: (g) =>
+      void setFavorite(g.id, !actions.stateOf(g).favorite).catch((e) => setToast(String(e))),
+    stateOf: (g) => data?.state[g.id] ?? EMPTY_STATE,
+    isRunning: (g) => data?.running.includes(g.id) ?? false,
+    platform: (id) => platformName(id, names),
+  };
+
+  const withGame = (action: (g: Game) => void) => (id: string) => {
+    const game = games.find((g) => g.id === id);
+    if (game) action(game);
+  };
+  const pad = useGamepad({
+    back: () => {
+      if (infoId) setInfoId(null);
+      else if (openId) setOpenId(null);
+      else {
+        goTo(null);
+        requestAnimationFrame(focusFirst);
+      }
+    },
+    play: withGame((g) => actions.isRunning(g) || actions.play(g)),
+    favorite: withGame(actions.toggleFavorite),
+    section: (step) => {
+      const tabs = [null, ...platforms];
+      goTo(tabs[(tabs.indexOf(current) + step + tabs.length) % tabs.length]);
+      requestAnimationFrame(focusFirst);
+    },
+    fullscreen: () => void toggleFullscreen().catch((e) => setToast(String(e))),
+  });
+
+  if (!data) return <main className="empty">{toast ?? "Cargando…"}</main>;
+
+  const recent = games
+    .filter((g) => actions.stateOf(g).lastPlayed)
+    .sort((a, b) => actions.stateOf(b).lastPlayed! - actions.stateOf(a).lastPlayed!);
+  const favorites = games.filter((g) => actions.stateOf(g).favorite);
+  const featured =
+    recent[0] ?? games.find((g) => g.hero && g.description) ?? games.find((g) => g.hero) ?? games[0];
+
+  const inPlatform = games.filter((g) => !current || g.platform === current);
+  const genres = [...new Set(inPlatform.flatMap((g) => g.genres))].sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+  const activeGenre = genres.includes(genre) ? genre : "";
+  const words = searchable(query).split(/\s+/).filter(Boolean);
+  const results = inPlatform.filter((g) => {
+    if (activeGenre && !g.genres.includes(activeGenre)) return false;
+    const text = searchable([g.title, g.developer, ...g.genres, ...g.tags].join(" "));
+    return words.every((w) => text.includes(w));
+  });
+  const browsing = current !== null || words.length > 0 || activeGenre !== "";
+  const openGame = games.find((g) => g.id === openId);
+  const infoGame = games.find((g) => g.id === infoId);
+
+  const runUpdate = () => {
+    setUpdating(true);
+    installUpdate().catch((e) => {
+      setUpdating(false);
+      setToast(String(e));
+    });
+  };
+
+  return (
+    <>
+      <nav>
+        <button className="brand" onClick={() => goTo(null)}>
+          GAMEFLIX
+        </button>
+        <div className="tabs">
+          <button aria-current={!current} onClick={() => goTo(null)}>
+            Inicio
+          </button>
+          {platforms.map((p) => (
+            <button key={p} aria-current={current === p} onClick={() => goTo(p)}>
+              {platformName(p, names)}
+            </button>
+          ))}
+        </div>
+        {update && (
+          <button className="update" disabled={updating} onClick={runUpdate}>
+            {updating ? "Actualizando…" : `Actualizar a ${update}`}
+          </button>
+        )}
+        <select
+          aria-label="Género"
+          value={activeGenre}
+          onChange={(e) => setGenre(e.target.value)}
+        >
+          <option value="">Todos los géneros</option>
+          {genres.map((g) => (
+            <option key={g}>{g}</option>
+          ))}
+        </select>
+        <input
+          type="search"
+          placeholder="Buscar"
+          aria-label="Buscar juegos"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </nav>
+
+      <main className={browsing || !featured ? "browse" : undefined}>
+        {data.error && (
+          <p className="notice error">{data.error}. Se muestra la última versión válida.</p>
+        )}
+        {data.warnings.length > 0 && (
+          <details className="notice">
+            <summary>{data.warnings.length} aviso(s) en library.json</summary>
+            <ul>
+              {data.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        {!featured ? (
+          <div className="empty">
+            <h1>Tu biblioteca está vacía</h1>
+            <p>Abre Claude en la carpeta de tu biblioteca y dile:</p>
+            <blockquote>Agrega todos los juegos y ROMs que encuentres</blockquote>
+            <p className="path">{data.libraryPath}</p>
+          </div>
+        ) : browsing ? (
+          <>
+            <h1 className="page-title">
+              {current ? platformName(current, names) : "Resultados"}
+              <span className="count">{results.length}</span>
+            </h1>
+            <div className="grid">
+              {results.map((g) => (
+                <Card key={g.id} game={g} actions={actions} />
+              ))}
+            </div>
+            {results.length === 0 && <p className="meta">Ningún juego coincide.</p>}
+          </>
+        ) : (
+          <>
+            <Hero game={featured} actions={actions} />
+            {recent.length > 0 && (
+              <Row title="Seguir jugando" games={recent.slice(0, 20)} actions={actions} />
+            )}
+            {favorites.length > 0 && <Row title="Favoritos" games={favorites} actions={actions} />}
+            {platforms.map((p) => (
+              <Row
+                key={p}
+                title={platformName(p, names)}
+                games={games.filter((g) => g.platform === p)}
+                actions={actions}
+                onSeeAll={() => goTo(p)}
+              />
+            ))}
+          </>
+        )}
+      </main>
+
+      {openGame && (
+        <Details
+          key={openGame.id}
+          game={openGame}
+          actions={actions}
+          onClose={() => setOpenId(null)}
+        />
+      )}
+      {infoGame && (
+        <InfoDialog
+          key={infoGame.id}
+          game={infoGame}
+          onClose={() => setInfoId(null)}
+          onDone={(message) => {
+            setInfoId(null);
+            setToast(message);
+          }}
+        />
+      )}
+      {pad && (
+        <footer className="hints">
+          {(pad === "playstation"
+            ? [["✕", "Elegir"], ["○", "Volver"], ["□", "Jugar"], ["△", "Favorito"], ["L1 R1", "Sección"]]
+            : [["A", "Elegir"], ["B", "Volver"], ["X", "Jugar"], ["Y", "Favorito"], ["LB RB", "Sección"]]
+          ).map(([key, text]) => (
+            <span key={key}>
+              <b>{key}</b> {text}
+            </span>
+          ))}
+        </footer>
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

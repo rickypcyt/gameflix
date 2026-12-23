@@ -1,0 +1,520 @@
+mod art;
+mod launch;
+mod library;
+mod state;
+
+use art::{Candidate, Download, Images, Meta, Metas, Source};
+use futures_util::StreamExt;
+use library::{GameView, Library};
+use serde::Serialize;
+use state::{State, Store};
+use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::{Duration, SystemTime};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::UpdaterExt;
+
+/// Se copia en la carpeta de datos para que Claude sepa gestionar la biblioteca.
+const LIBRARY_GUIDE: &str = include_str!("../library-guide.md");
+const EMPTY_LIBRARY: &str = "{\n  \"platforms\": {},\n  \"emulators\": {},\n  \"games\": []\n}\n";
+
+struct App {
+    data: PathBuf,
+    steam: Option<PathBuf>,
+    http: reqwest::Client,
+    /// Hay una sincronización de carátulas en marcha / hay que repetirla al acabar.
+    syncing: AtomicBool,
+    sync_again: AtomicBool,
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    library: Library,
+    /// Error de `library.json`. Mientras exista se muestra la última versión válida.
+    error: Option<String>,
+    store: Store,
+    metas: Metas,
+    images: Images,
+    running: HashSet<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    library_path: PathBuf,
+    platforms: BTreeMap<String, String>,
+    games: Vec<GameView>,
+    state: State,
+    running: HashSet<String>,
+    warnings: Vec<String>,
+    error: Option<String>,
+}
+
+impl App {
+    fn library_path(&self) -> PathBuf {
+        self.data.join("library.json")
+    }
+
+    fn backup_path(&self) -> PathBuf {
+        self.data.join("library.last-good.json")
+    }
+
+    fn metadata_path(&self) -> PathBuf {
+        self.data.join("metadata.json")
+    }
+
+    fn view(&self, inner: &Inner) -> Vec<GameView> {
+        library::view(
+            &inner.library,
+            &self.data,
+            self.steam.as_deref(),
+            &inner.metas,
+            &|url| inner.images.resolve(url),
+        )
+    }
+
+    fn set_meta(&self, id: &str, meta: Option<Meta>) -> Result<(), String> {
+        let mut inner = self.inner.lock().unwrap();
+        match meta {
+            Some(meta) => inner.metas.insert(id.to_owned(), meta),
+            None => inner.metas.remove(id),
+        };
+        art::save(&self.metadata_path(), &inner.metas)
+    }
+
+    fn reload(&self) {
+        let result = std::fs::read_to_string(self.library_path())
+            .map_err(|e| e.to_string())
+            .and_then(|text| library::parse(&text).map(|lib| (text, lib)));
+        let mut inner = self.inner.lock().unwrap();
+        match result {
+            Ok((text, lib)) => {
+                inner.library = lib;
+                inner.error = state::write_atomic(&self.backup_path(), &text)
+                    .err()
+                    .map(|e| format!("No se pudo guardar la copia de seguridad: {e}"));
+            }
+            Err(e) => inner.error = Some(format!("library.json tiene un error: {e}")),
+        }
+    }
+}
+
+/// `GAMEFLIX_DATA` o `Documentos\Gameflix`: fuera de la carpeta de instalación,
+/// para que actualizar o desinstalar no toque la biblioteca.
+fn data_dir(handle: &AppHandle) -> tauri::Result<PathBuf> {
+    match std::env::var_os("GAMEFLIX_DATA") {
+        Some(dir) => Ok(dir.into()),
+        None => Ok(handle.path().document_dir()?.join("Gameflix")),
+    }
+}
+
+/// Versión nueva disponible, si la hay.
+#[tauri::command]
+async fn check_update(handle: AppHandle) -> Result<Option<String>, String> {
+    let updater = handle.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| u.version))
+}
+
+/// Descarga, comprueba la firma e instala. El instalador reabre la app.
+#[tauri::command]
+async fn install_update(handle: AppHandle) -> Result<(), String> {
+    let updater = handle.updater().map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("Ya tienes la última versión")?;
+    if !handle.state::<App>().inner.lock().unwrap().running.is_empty() {
+        return Err("Cierra el juego antes de actualizar, para no perder el tiempo jugado".into());
+    }
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| format!("No se pudo actualizar: {e}"))?;
+    handle.restart()
+}
+
+#[tauri::command]
+fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
+    let inner = app.inner.lock().unwrap();
+    let games = app.view(&inner);
+    // La interfaz solo puede leer las imágenes que aparecen en la biblioteca.
+    let scope = handle.asset_protocol_scope();
+    for g in &games {
+        for img in [&g.cover, &g.hero, &g.logo].into_iter().flatten().chain(&g.screenshots) {
+            if !img.starts_with("https://") {
+                let _ = scope.allow_file(img);
+            }
+        }
+    }
+    Snapshot {
+        library_path: app.library_path(),
+        platforms: inner.library.platforms.clone(),
+        games,
+        state: inner.store.games.clone(),
+        running: inner.running.clone(),
+        warnings: inner.library.warnings.clone(),
+        error: inner.error.clone(),
+    }
+}
+
+#[tauri::command]
+async fn search_info(
+    app: tauri::State<'_, App>,
+    source: Source,
+    query: String,
+    platform: String,
+) -> Result<Vec<Candidate>, String> {
+    let cache = app.inner.lock().unwrap().images.dir().to_owned();
+    art::search(&app.http, &cache, source, &query, &platform).await
+}
+
+/// Guarda la ficha elegida en el buscador.
+#[tauri::command]
+async fn choose_info(
+    handle: AppHandle,
+    app: tauri::State<'_, App>,
+    id: String,
+    candidate: Candidate,
+) -> Result<(), String> {
+    let mut meta = candidate.meta;
+    if let Some(steam_app) = candidate.steam_app {
+        meta.genres = art::steam_genres(&app.http, steam_app).await;
+    }
+    meta.manual = true;
+    app.set_meta(&id, Some(meta))?;
+    changed(&handle);
+    sync_art(handle);
+    Ok(())
+}
+
+/// Usa como carátula una imagen propia: una dirección https o un archivo del PC.
+#[tauri::command]
+async fn choose_cover(
+    handle: AppHandle,
+    app: tauri::State<'_, App>,
+    id: String,
+    image: String,
+) -> Result<(), String> {
+    let image = image.trim().trim_matches('"').to_owned();
+    let cover = if image.starts_with("https://") {
+        let path = app.inner.lock().unwrap().images.path(&image);
+        match art::download(&app.http, &image, &path).await {
+            Download::Saved => image,
+            Download::Missing => return Err("Esa dirección no lleva a una imagen".into()),
+            Download::Failed => return Err("No se pudo descargar la imagen".into()),
+        }
+    } else {
+        let bytes = std::fs::read(&image).map_err(|_| "No se encuentra ese archivo")?;
+        if !art::is_image(&bytes) {
+            return Err("Ese archivo no es una imagen PNG, JPG, WebP o GIF".into());
+        }
+        // Se copia: así no se pierde si luego mueves o borras el original.
+        let dest = app.inner.lock().unwrap().images.path(&format!("{id}:{}:{image}", state::now_ms()));
+        std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+        dest.to_string_lossy().into_owned()
+    };
+    let mut meta = app.inner.lock().unwrap().metas.get(&id).cloned().unwrap_or_default();
+    meta.manual = true;
+    meta.cover = Some(cover);
+    app.set_meta(&id, Some(meta))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Olvida lo elegido y vuelve a los datos de `library.json` o a la búsqueda automática.
+#[tauri::command]
+fn reset_info(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
+    app.set_meta(&id, None)?;
+    changed(&handle);
+    sync_art(handle);
+    Ok(())
+}
+
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::Window) -> tauri::Result<()> {
+    window.set_fullscreen(!window.is_fullscreen()?)
+}
+
+#[tauri::command]
+fn set_favorite(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    id: String,
+    favorite: bool,
+) -> Result<(), String> {
+    let result = app
+        .inner
+        .lock()
+        .unwrap()
+        .store
+        .update(&id, |g| g.favorite = favorite);
+    changed(&handle);
+    result
+}
+
+#[tauri::command]
+fn play(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    id: String,
+    option: usize,
+) -> Result<(), String> {
+    let (lib, launch) = {
+        let mut inner = app.inner.lock().unwrap();
+        let launch = inner
+            .library
+            .games
+            .iter()
+            .find(|g| g.id == id)
+            .and_then(|g| g.launch.get(option))
+            .cloned()
+            .ok_or("Ese juego ya no está en la biblioteca")?;
+        if !inner.running.insert(id.clone()) {
+            return Err("Ese juego ya está abierto".into());
+        }
+        (inner.library.clone(), launch)
+    };
+
+    let tracker = match launch::start(&lib, &app.data, &launch) {
+        Ok(t) => t,
+        Err(e) => {
+            app.inner.lock().unwrap().running.remove(&id);
+            return Err(e);
+        }
+    };
+    let saved = app
+        .inner
+        .lock()
+        .unwrap()
+        .store
+        .update(&id, |g| g.last_played = Some(state::now_ms()));
+    changed(&handle);
+
+    std::thread::spawn(move || {
+        let app = handle.state::<App>();
+        tracker.wait(|secs| {
+            let result = app.inner.lock().unwrap().store.update(&id, |g| {
+                g.play_seconds += secs;
+                g.last_played = Some(state::now_ms());
+            });
+            if let Err(e) = result {
+                eprintln!("{e}");
+            }
+            changed(&handle);
+        });
+        app.inner.lock().unwrap().running.remove(&id);
+        changed(&handle);
+    });
+    saved
+}
+
+fn changed(handle: &AppHandle) {
+    let _ = handle.emit("changed", ());
+}
+
+/// Baja en segundo plano las imágenes que falten y busca carátula para los juegos
+/// que no tengan.
+fn sync_art(handle: AppHandle) {
+    if handle.state::<App>().syncing.swap(true, SeqCst) {
+        handle.state::<App>().sync_again.store(true, SeqCst);
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let app = handle.state::<App>();
+        loop {
+            app.sync_again.store(false, SeqCst);
+            download_missing(&handle).await;
+            if find_missing(&handle).await {
+                download_missing(&handle).await;
+            }
+            if !app.sync_again.load(SeqCst) {
+                break;
+            }
+        }
+        app.syncing.store(false, SeqCst);
+    });
+}
+
+async fn download_missing(handle: &AppHandle) {
+    let app = handle.state::<App>();
+    let wanted: Vec<(String, PathBuf)> = {
+        let inner = app.inner.lock().unwrap();
+        let games = app.view(&inner);
+        let urls: HashSet<String> = games
+            .into_iter()
+            .flat_map(|g| [g.cover, g.hero, g.logo].into_iter().flatten().chain(g.screenshots))
+            .filter(|i| i.starts_with("https://"))
+            .collect();
+        urls.into_iter()
+            .map(|u| {
+                let path = inner.images.path(&u);
+                (u, path)
+            })
+            .collect()
+    };
+    let http = &app.http;
+    let mut downloads = futures_util::stream::iter(wanted)
+        .map(|(url, path)| async move {
+            let result = art::download(http, &url, &path).await;
+            (url, result)
+        })
+        .buffer_unordered(6);
+    let mut news = 0;
+    while let Some((url, result)) = downloads.next().await {
+        match result {
+            Download::Saved => news += 1,
+            Download::Missing => {
+                app.inner.lock().unwrap().images.missing.insert(url);
+                news += 1;
+            }
+            Download::Failed => {}
+        }
+        // Por tandas, para no repintar la interfaz con cada imagen.
+        if news >= 12 {
+            news = 0;
+            changed(handle);
+        }
+    }
+    if news > 0 {
+        changed(handle);
+    }
+}
+
+/// Devuelve si encontró algo nuevo.
+async fn find_missing(handle: &AppHandle) -> bool {
+    let app = handle.state::<App>();
+    let (games, cache) = {
+        let inner = app.inner.lock().unwrap();
+        let bare: HashSet<String> = app
+            .view(&inner)
+            .into_iter()
+            .filter(|g| g.cover.is_none() && art::should_look_up(inner.metas.get(&g.id)))
+            .map(|g| g.id)
+            .collect();
+        let games: Vec<_> = inner
+            .library
+            .games
+            .iter()
+            .filter(|g| bare.contains(&g.id))
+            .cloned()
+            .collect();
+        (games, inner.images.dir().to_owned())
+    };
+    let mut found = false;
+    for game in games {
+        // Un fallo de red no cuenta como intento.
+        let Ok(result) = art::look_up(&app.http, &cache, &game).await else {
+            continue;
+        };
+        found |= result.is_some();
+        let meta = result.unwrap_or(Meta {
+            tried: Some(state::now_ms()),
+            ..Default::default()
+        });
+        // Mientras buscaba, el usuario pudo elegir una a mano.
+        let chosen = app.inner.lock().unwrap().metas.get(&game.id).is_some_and(|m| m.manual);
+        if !chosen && let Err(e) = app.set_meta(&game.id, Some(meta)) {
+            eprintln!("{e}");
+        }
+    }
+    if found {
+        changed(handle);
+    }
+    found
+}
+
+/// Recarga `library.json` cuando alguien lo edita desde fuera.
+fn watch(handle: AppHandle) {
+    std::thread::spawn(move || {
+        let app = handle.state::<App>();
+        let stamp = || -> Option<(SystemTime, u64)> {
+            let m = std::fs::metadata(app.library_path()).ok()?;
+            Some((m.modified().ok()?, m.len()))
+        };
+        // Sin valor inicial: así no se pierde un cambio hecho durante el arranque.
+        let mut last = None;
+        loop {
+            let now = stamp();
+            if now != last {
+                last = now;
+                app.reload();
+                changed(&handle);
+                sync_art(handle.clone());
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+pub fn run() {
+    let mut builder = tauri::Builder::default();
+    // Dos ventanas a la vez se pisarían al guardar state.json. Con otra carpeta de
+    // datos (pruebas) no hay conflicto.
+    if std::env::var_os("GAMEFLIX_DATA").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|handle, _, _| {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|tauri_app| {
+            let data = data_dir(tauri_app.handle())?;
+            std::fs::create_dir_all(&data)?;
+            let store = Store::load(data.join("state.json"))?;
+            let metas = art::load(&data.join("metadata.json"))?;
+            let images = Images::new(data.join("images"))?;
+            let app = App {
+                http: art::client(),
+                syncing: AtomicBool::new(false),
+                sync_again: AtomicBool::new(false),
+                steam: launch::steam_path(),
+                inner: Mutex::new(Inner {
+                    library: Library::default(),
+                    error: None,
+                    store,
+                    metas,
+                    images,
+                    running: HashSet::new(),
+                }),
+                data,
+            };
+            if !app.library_path().exists() {
+                std::fs::write(app.library_path(), EMPTY_LIBRARY)?;
+            }
+            let guide = app.data.join("CLAUDE.md");
+            if !guide.exists() {
+                std::fs::write(guide, LIBRARY_GUIDE)?;
+            }
+            // Si el JSON está roto al arrancar, se parte de la última copia válida.
+            if let Ok(text) = std::fs::read_to_string(app.backup_path())
+                && let Ok(lib) = library::parse(&text)
+            {
+                app.inner.lock().unwrap().library = lib;
+            }
+            app.reload();
+            tauri_app.manage(app);
+            watch(tauri_app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            search_info,
+            choose_info,
+            choose_cover,
+            reset_info,
+            toggle_fullscreen,
+            set_favorite,
+            play,
+            check_update,
+            install_update
+        ])
+        .run(tauri::generate_context!())
+        .expect("error al iniciar Gameflix");
+}

@@ -1,0 +1,779 @@
+//! Carátulas y datos de los juegos: búsqueda en fuentes públicas y copia local.
+//!
+//! Lo encontrado se guarda en `metadata.json` y las imágenes en `images/`. No se
+//! toca `library.json`, que es del usuario.
+
+use crate::library::{Game, Launch};
+use crate::state::{now_ms, write_atomic};
+use futures_util::StreamExt;
+use reqwest::{Client, Url};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const MAX_IMAGE: usize = 25 * 1024 * 1024;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+const RESULTS: usize = 8;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Meta {
+    /// Elegido a mano: tiene prioridad sobre `library.json`. Si no, solo rellena huecos.
+    pub manual: bool,
+    /// Última búsqueda automática sin resultado, para no repetirla en cada arranque.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tried: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub developer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<String>,
+}
+
+pub type Metas = BTreeMap<String, Meta>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub title: String,
+    pub source: Source,
+    pub steam_app: Option<u32>,
+    pub meta: Meta,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Steam,
+    Microsoft,
+    Nintendo,
+    Libretro,
+    Wikipedia,
+}
+
+pub fn load(path: &Path) -> std::io::Result<Metas> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(metas) => Ok(metas),
+            Err(_) => {
+                std::fs::rename(path, path.with_extension(format!("dañado-{}.json", now_ms())))?;
+                Ok(Metas::default())
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Metas::default()),
+        Err(e) => Err(e),
+    }
+}
+
+pub fn save(path: &Path, metas: &Metas) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(metas).map_err(|e| e.to_string())?;
+    write_atomic(path, &text).map_err(|e| format!("No se pudo guardar metadata.json: {e}"))
+}
+
+pub fn client() -> Client {
+    // El mismo cifrado que usa el actualizador. Falla solo si ya estaba instalado.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    Client::builder()
+        .user_agent(concat!("Gameflix/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("cliente HTTP")
+}
+
+// ---------------------------------------------------------------- imágenes
+
+/// Copia local de las imágenes de internet, con nombre derivado de su dirección.
+pub struct Images {
+    dir: PathBuf,
+    /// El servidor confirmó que no existen: se trata como si no hubiera imagen.
+    pub missing: HashSet<String>,
+}
+
+impl Images {
+    pub fn new(dir: PathBuf) -> std::io::Result<Self> {
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self {
+            dir,
+            missing: HashSet::new(),
+        })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn path(&self, url: &str) -> PathBuf {
+        let clean = url.split(['?', '#']).next().unwrap_or(url);
+        let ext = match clean.rsplit('.').next().map(str::to_lowercase).as_deref() {
+            Some("png") => "png",
+            Some("webp") => "webp",
+            Some("gif") => "gif",
+            _ => "jpg",
+        };
+        // FNV-1a: estable entre versiones, a diferencia del hash de la biblioteca estándar.
+        let hash = clean.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        self.dir.join(format!("{hash:016x}.{ext}"))
+    }
+
+    /// Lo que debe mostrar la interfaz: la copia local o, mientras se baja, la dirección.
+    pub fn resolve(&self, url: &str) -> Option<String> {
+        let path = self.path(url);
+        if path.is_file() {
+            Some(path.to_string_lossy().into_owned())
+        } else {
+            (!self.missing.contains(url)).then(|| url.to_owned())
+        }
+    }
+}
+
+pub fn is_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(b"\xff\xd8\xff")
+        || bytes.starts_with(b"GIF8")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))
+}
+
+pub enum Download {
+    Saved,
+    /// No existe o no es una imagen: no merece la pena reintentar.
+    Missing,
+    /// Fallo de red: se reintentará en otro momento.
+    Failed,
+}
+
+pub async fn download(client: &Client, url: &str, path: &Path) -> Download {
+    if !url.starts_with("https://") {
+        return Download::Missing;
+    }
+    let Ok(response) = client.get(url).send().await else {
+        return Download::Failed;
+    };
+    let status = response.status();
+    if !status.is_success() {
+        return if matches!(status.as_u16(), 400 | 403 | 404 | 410) {
+            Download::Missing
+        } else {
+            Download::Failed
+        };
+    }
+    let mut bytes = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else {
+            return Download::Failed;
+        };
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MAX_IMAGE {
+            return Download::Missing;
+        }
+    }
+    if !is_image(&bytes) {
+        return Download::Missing;
+    }
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, path).is_ok() {
+        Download::Saved
+    } else {
+        Download::Failed
+    }
+}
+
+// ---------------------------------------------------------------- búsqueda
+
+/// Forma comparable de un título: "Legend of Zelda, The - X (USA)" → "legend of zelda x".
+pub fn normalize(title: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in title.to_lowercase().chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ if depth > 0 => {}
+            '®' | '™' | '\'' | '’' => {}
+            'á' | 'à' | 'ä' | 'â' => out.push('a'),
+            'é' | 'è' | 'ë' | 'ê' => out.push('e'),
+            'í' | 'ì' | 'ï' | 'î' => out.push('i'),
+            'ó' | 'ò' | 'ö' | 'ô' => out.push('o'),
+            'ú' | 'ù' | 'ü' | 'û' => out.push('u'),
+            'ñ' => out.push('n'),
+            c if c.is_alphanumeric() => out.push(c),
+            _ => out.push(' '),
+        }
+    }
+    out.split_whitespace()
+        .filter(|w| !matches!(*w, "the" | "and"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn libretro_system(platform: &str) -> Option<&'static str> {
+    Some(match platform {
+        "gamecube" => "Nintendo_-_GameCube",
+        "wii" => "Nintendo_-_Wii",
+        "wiiu" => "Nintendo_-_Wii_U",
+        "n64" => "Nintendo_-_Nintendo_64",
+        "nes" => "Nintendo_-_Nintendo_Entertainment_System",
+        "snes" => "Nintendo_-_Super_Nintendo_Entertainment_System",
+        "gb" => "Nintendo_-_Game_Boy",
+        "gbc" => "Nintendo_-_Game_Boy_Color",
+        "gba" => "Nintendo_-_Game_Boy_Advance",
+        "nds" => "Nintendo_-_Nintendo_DS",
+        "3ds" => "Nintendo_-_Nintendo_3DS",
+        "ps1" => "Sony_-_PlayStation",
+        "ps2" => "Sony_-_PlayStation_2",
+        "ps3" => "Sony_-_PlayStation_3",
+        "psp" => "Sony_-_PlayStation_Portable",
+        "psvita" => "Sony_-_PlayStation_Vita",
+        "megadrive" => "Sega_-_Mega_Drive_-_Genesis",
+        "dreamcast" => "Sega_-_Dreamcast",
+        "xbox" => "Microsoft_-_Xbox",
+        "xbox360" => "Microsoft_-_Xbox_360",
+        "arcade" => "MAME",
+        _ => return None,
+    })
+}
+
+async fn json(client: &Client, base: &str, params: &[(&str, &str)]) -> Result<Value, String> {
+    let url = Url::parse_with_params(base, params).map_err(|e| e.to_string())?;
+    let offline = |_| "No se pudo conectar. Comprueba tu conexión".to_owned();
+    let mut response = client.get(url.clone()).send().await.map_err(offline)?;
+    if response.status().as_u16() == 429 {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        response = client.get(url).send().await.map_err(offline)?;
+    }
+    if !response.status().is_success() {
+        return Err(format!("El servidor respondió {}", response.status()));
+    }
+    response.json().await.map_err(|_| "Respuesta no válida".into())
+}
+
+pub async fn search(
+    client: &Client,
+    cache: &Path,
+    source: Source,
+    query: &str,
+    platform: &str,
+) -> Result<Vec<Candidate>, String> {
+    if normalize(query).is_empty() {
+        return Ok(vec![]);
+    }
+    match source {
+        Source::Steam => search_steam(client, query).await,
+        Source::Microsoft => search_microsoft(client, query).await,
+        Source::Nintendo if is_nintendo(platform) => search_nintendo(client, query).await,
+        Source::Nintendo => Ok(vec![]),
+        Source::Libretro => match libretro_system(platform) {
+            Some(system) => search_libretro(client, cache, system, query).await,
+            None => Ok(vec![]),
+        },
+        Source::Wikipedia => search_wikipedia(client, query).await,
+    }
+}
+
+fn is_nintendo(platform: &str) -> bool {
+    matches!(
+        platform,
+        "nes" | "snes" | "n64" | "gamecube" | "wii" | "wiiu" | "switch" | "switch2" | "gb" | "gbc"
+            | "gba" | "nds" | "3ds"
+    )
+}
+
+async fn search_microsoft(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
+    const API: &str = "https://displaycatalog.mp.microsoft.com/v7.0";
+    let region = [("market", "ES"), ("languages", "es-ES")];
+    let found = json(
+        client,
+        &format!("{API}/productFamilies/autosuggest"),
+        &[
+            region[0],
+            region[1],
+            ("platformdependencyname", "Windows.Desktop"),
+            ("productFamilyNames", "Games"),
+            ("query", query),
+        ],
+    )
+    .await?;
+    let ids = found["Results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r["Products"].as_array().into_iter().flatten())
+        .filter_map(|p| p["ProductId"].as_str())
+        .take(RESULTS)
+        .collect::<Vec<_>>()
+        .join(",");
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let details =
+        json(client, &format!("{API}/products"), &[region[0], region[1], ("bigIds", &ids)]).await?;
+    Ok(details["Products"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(microsoft_candidate)
+        .collect())
+}
+
+fn microsoft_candidate(product: &Value) -> Option<Candidate> {
+    let info = &product["LocalizedProperties"][0];
+    let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    let images = info["Images"].as_array()?;
+    let image = |purpose: &str, width: u32| {
+        let found = images.iter().find(|i| i["ImagePurpose"] == purpose)?;
+        let path = found["Uri"].as_str()?.trim_start_matches("https:");
+        Some(format!("https:{path}?w={width}"))
+    };
+    Some(Candidate {
+        title: text(&info["ProductTitle"])?,
+        source: Source::Microsoft,
+        steam_app: None,
+        meta: Meta {
+            year: product["MarketProperties"][0]["OriginalReleaseDate"].as_str().and_then(year_in),
+            developer: text(&info["DeveloperName"]).or_else(|| text(&info["PublisherName"])),
+            description: text(&info["ShortDescription"])
+                .or_else(|| text(&info["ProductDescription"]))
+                .map(|d| shorten(&d)),
+            cover: image("Poster", 720).or_else(|| image("BoxArt", 720)),
+            hero: image("SuperHeroArt", 1920),
+            ..Default::default()
+        },
+    })
+}
+
+async fn search_nintendo(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
+    let found = json(
+        client,
+        "https://searching.nintendo-europe.com/es/select",
+        &[("q", query), ("fq", "type:GAME"), ("rows", "8"), ("wt", "json")],
+    )
+    .await?;
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let secure = |v: &Value| text(v).filter(|u| u.starts_with("https://"));
+    Ok(found["response"]["docs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            Some(Candidate {
+                title: text(&d["title"])?,
+                source: Source::Nintendo,
+                steam_app: None,
+                meta: Meta {
+                    year: d["dates_released_dts"][0].as_str().and_then(year_in),
+                    developer: text(&d["developer"]).or_else(|| text(&d["publisher"])),
+                    description: text(&d["product_catalog_description_s"])
+                        .or_else(|| text(&d["excerpt"])),
+                    genres: d["pretty_game_categories_txt"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(text)
+                        .collect(),
+                    cover: secure(&d["image_url"]),
+                    hero: secure(&d["image_url_h2x1_s"]),
+                    ..Default::default()
+                },
+            })
+        })
+        .collect())
+}
+
+/// Las tiendas a veces solo dan la descripción completa: basta con el principio.
+fn shorten(text: &str) -> String {
+    const MAX: usize = 320;
+    if text.chars().count() <= MAX {
+        return text.to_owned();
+    }
+    let cut: String = text.chars().take(MAX).collect();
+    let end = cut.rfind(['.', '\n']).or_else(|| cut.rfind(' ')).unwrap_or(cut.len());
+    format!("{}…", cut[..end].trim_end())
+}
+
+async fn search_steam(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
+    let found = json(
+        client,
+        "https://store.steampowered.com/api/storesearch/",
+        &[("term", query), ("l", "spanish"), ("cc", "ES")],
+    )
+    .await?;
+    let ids: Vec<Value> = found["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i["id"].as_u64())
+        .take(RESULTS)
+        .map(|id| serde_json::json!({ "appid": id }))
+        .collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let request = serde_json::json!({
+        "ids": ids,
+        "context": { "language": "spanish", "country_code": "ES" },
+        "data_request": {
+            "include_assets": true, "include_basic_info": true,
+            "include_release": true, "include_screenshots": true
+        }
+    });
+    let items = json(
+        client,
+        "https://api.steampowered.com/IStoreBrowseService/GetItems/v1",
+        &[("input_json", &request.to_string())],
+    )
+    .await?;
+    Ok(items["response"]["store_items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(steam_candidate)
+        .collect())
+}
+
+fn steam_candidate(item: &Value) -> Option<Candidate> {
+    const CDN: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let assets = &item["assets"];
+    let asset = |names: &[&str]| {
+        let format = assets["asset_url_format"].as_str()?;
+        let file = names.iter().find_map(|n| assets[*n].as_str())?;
+        Some(format!("{CDN}{}", format.replace("${FILENAME}", file)))
+    };
+    Some(Candidate {
+        title: text(&item["name"])?,
+        source: Source::Steam,
+        steam_app: item["appid"].as_u64().and_then(|id| id.try_into().ok()),
+        meta: Meta {
+            year: item["release"]["steam_release_date"]
+                .as_u64()
+                .and_then(|s| (1970 + s / 31_556_952).try_into().ok()),
+            developer: text(&item["basic_info"]["developers"][0]["name"]),
+            description: text(&item["basic_info"]["short_description"]),
+            cover: asset(&["library_capsule_2x", "library_capsule", "header"]),
+            hero: asset(&["library_hero", "main_capsule_2x", "main_capsule"]),
+            screenshots: item["screenshots"]["all_ages_screenshots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| Some(format!("{CDN}{}", s["filename"].as_str()?)))
+                .take(4)
+                .collect(),
+            ..Default::default()
+        },
+    })
+}
+
+/// Los géneros solo vienen con nombre en la ficha de cada juego.
+pub async fn steam_genres(client: &Client, app: u32) -> Vec<String> {
+    let id = app.to_string();
+    let Ok(details) = json(
+        client,
+        "https://store.steampowered.com/api/appdetails",
+        &[("appids", &id), ("l", "spanish"), ("filters", "genres")],
+    )
+    .await
+    else {
+        return vec![];
+    };
+    details[&id]["data"]["genres"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g["description"].as_str().map(str::to_owned))
+        .filter(|g| g != "Free to Play" && g != "Acceso anticipado")
+        .collect()
+}
+
+/// Lista de imágenes de una consola. Pesa bastante, así que se guarda un mes.
+async fn libretro_index(
+    client: &Client,
+    cache: &Path,
+    system: &str,
+) -> Result<Vec<String>, String> {
+    let file = cache.join(format!("libretro-{system}.json"));
+    let fresh = std::fs::metadata(&file)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t.elapsed().is_ok_and(|e| e < Duration::from_secs(30 * 86_400)));
+    let read = || serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok();
+    if fresh && let Some(index) = read() {
+        return Ok(index);
+    }
+    let tree = json(
+        client,
+        &format!("https://api.github.com/repos/libretro-thumbnails/{system}/git/trees/master"),
+        &[("recursive", "1")],
+    )
+    .await;
+    match tree {
+        Ok(tree) => {
+            let index: Vec<String> = tree["tree"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e["path"].as_str()?.strip_suffix(".png").map(str::to_owned))
+                .collect();
+            if !index.is_empty() {
+                let _ = write_atomic(&file, &serde_json::to_string(&index).unwrap_or_default());
+            }
+            Ok(index)
+        }
+        // Sin conexión vale la lista antigua.
+        Err(e) => read().ok_or(e),
+    }
+}
+
+async fn search_libretro(
+    client: &Client,
+    cache: &Path,
+    system: &str,
+    query: &str,
+) -> Result<Vec<Candidate>, String> {
+    let index = libretro_index(client, cache, system).await?;
+    let all: HashSet<&str> = index.iter().map(String::as_str).collect();
+    let url = |path: &str| {
+        let mut url = Url::parse("https://raw.githubusercontent.com").ok()?;
+        url.path_segments_mut()
+            .ok()?
+            .extend(["libretro-thumbnails", system, "master"])
+            .extend(format!("{path}.png").split('/'));
+        Some(url.to_string())
+    };
+    let names = index.iter().filter_map(|p| p.strip_prefix("Named_Boxarts/"));
+    Ok(rank_names(names, query)
+        .into_iter()
+        .map(|name| Candidate {
+            title: name.replace('_', "&"),
+            source: Source::Libretro,
+            steam_app: None,
+            meta: Meta {
+                cover: url(&format!("Named_Boxarts/{name}")),
+                screenshots: ["Named_Snaps", "Named_Titles"]
+                    .iter()
+                    .map(|dir| format!("{dir}/{name}"))
+                    .filter(|p| all.contains(p.as_str()))
+                    .filter_map(|p| url(&p))
+                    .collect(),
+                ..Default::default()
+            },
+        })
+        .collect())
+}
+
+/// Nombres que contienen todas las palabras buscadas: primero los exactos, una
+/// sola edición por juego, con preferencia por las occidentales.
+fn rank_names<'a>(names: impl Iterator<Item = &'a str>, query: &str) -> Vec<&'a str> {
+    let wanted = normalize(query);
+    let words: Vec<&str> = wanted.split(' ').collect();
+    let region = |n: &str| {
+        ["(Spain", "(USA", "(Europe", "(World"]
+            .iter()
+            .position(|r| n.contains(r))
+            .unwrap_or(9)
+    };
+    let mut hits: Vec<(String, &str)> = names
+        .filter(|n| !n.contains("(Demo") && !n.contains("(Beta") && !n.contains("(Video"))
+        .map(|n| (normalize(n), n))
+        .filter(|(norm, _)| words.iter().all(|w| norm.split(' ').any(|x| x == *w)))
+        .collect();
+    hits.sort_by_key(|(norm, n)| (*norm != wanted, norm.len(), region(n), n.len()));
+    let mut seen = HashSet::new();
+    hits.retain(|(norm, _)| seen.insert(norm.clone()));
+    hits.into_iter().map(|(_, n)| n).take(RESULTS).collect()
+}
+
+async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
+    let search = format!("{query} video game");
+    let english = json(
+        client,
+        "https://en.wikipedia.org/w/api.php",
+        &[
+            ("action", "query"),
+            ("format", "json"),
+            ("generator", "search"),
+            ("gsrsearch", &search),
+            ("gsrlimit", "8"),
+            ("prop", "pageimages|description|langlinks"),
+            ("piprop", "original"),
+            ("pilicense", "any"),
+            ("lllang", "es"),
+            ("lllimit", "50"),
+        ],
+    )
+    .await?;
+    let mut pages: Vec<&Value> = english["query"]["pages"]
+        .as_object()
+        .into_iter()
+        .flat_map(|p| p.values())
+        .filter(|p| p["description"].as_str().is_some_and(|d| d.contains("game")))
+        .collect();
+    pages.sort_by_key(|p| p["index"].as_u64());
+
+    let spanish_title = |p: &Value| p["langlinks"][0]["*"].as_str().map(str::to_owned);
+    let titles = pages.iter().filter_map(|p| spanish_title(p)).collect::<Vec<_>>().join("|");
+    let mut spanish: HashMap<String, Value> = HashMap::new();
+    if !titles.is_empty() {
+        // El texto en español es un extra: si falla, se muestran igual los resultados.
+        if let Ok(found) = json(
+            client,
+            "https://es.wikipedia.org/w/api.php",
+            &[
+                ("action", "query"),
+                ("format", "json"),
+                ("titles", &titles),
+                ("prop", "extracts|pageimages"),
+                ("exintro", "1"),
+                ("explaintext", "1"),
+                ("exsentences", "2"),
+                ("exlimit", "20"),
+                ("piprop", "original"),
+                ("pilicense", "any"),
+            ],
+        )
+        .await
+        {
+            for p in found["query"]["pages"].as_object().into_iter().flat_map(|p| p.values()) {
+                if let Some(title) = p["title"].as_str() {
+                    spanish.insert(title.to_owned(), p.clone());
+                }
+            }
+        }
+    }
+
+    let image = |p: &Value| {
+        p["original"]["source"]
+            .as_str()
+            .map(|u| u.split('?').next().unwrap_or(u))
+            .filter(|u| !u.to_lowercase().ends_with(".svg"))
+            .map(str::to_owned)
+    };
+    Ok(pages
+        .into_iter()
+        .filter_map(|p| {
+            let es = spanish_title(p).and_then(|t| spanish.get(&t));
+            Some(Candidate {
+                title: p["title"].as_str()?.to_owned(),
+                source: Source::Wikipedia,
+                steam_app: None,
+                meta: Meta {
+                    year: p["description"].as_str().and_then(year_in),
+                    description: es
+                        .and_then(|e| e["extract"].as_str())
+                        .map(|t| t.trim().to_owned())
+                        .filter(|t| !t.is_empty()),
+                    cover: image(p).or_else(|| es.and_then(image)),
+                    ..Default::default()
+                },
+            })
+        })
+        .collect())
+}
+
+fn year_in(text: &str) -> Option<u32> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|n| n.len() == 4)
+        .find_map(|n| n.parse().ok())
+        .filter(|y| (1950..2100).contains(y))
+}
+
+// ---------------------------------------------------------------- automático
+
+/// ¿Toca buscar la carátula de este juego? Se reintenta cada semana.
+pub fn should_look_up(meta: Option<&Meta>) -> bool {
+    meta.is_none_or(|m| {
+        !m.manual && m.tried.is_none_or(|t| now_ms().saturating_sub(t) > 7 * DAY_MS)
+    })
+}
+
+/// Solo acepta títulos idénticos: es mejor avisar que poner la carátula de otro juego.
+pub async fn look_up(client: &Client, cache: &Path, game: &Game) -> Result<Option<Meta>, String> {
+    let rom = game.launch.iter().find_map(|l| match l {
+        Launch::Emulator { rom, .. } => Path::new(rom).file_stem()?.to_str(),
+        _ => None,
+    });
+    // Sin Wikipedia: suele dar logos o fotos, que valen para elegir pero no a ciegas.
+    let sources: &[Source] = if libretro_system(&game.platform).is_some() {
+        &[Source::Libretro, Source::Nintendo]
+    } else if is_nintendo(&game.platform) {
+        &[Source::Nintendo]
+    } else {
+        &[Source::Steam, Source::Microsoft]
+    };
+    let mut queries: Vec<&str> = rom.into_iter().chain([game.title.as_str()]).collect();
+    queries.dedup_by_key(|q| normalize(q));
+    for source in sources {
+        for query in &queries {
+            let wanted = normalize(query);
+            let hit = search(client, cache, *source, &wanted, &game.platform)
+                .await?
+                .into_iter()
+                .find(|c| c.meta.cover.is_some() && normalize(&c.title) == wanted);
+            if let Some(mut hit) = hit {
+                if let Some(app) = hit.steam_app {
+                    hit.meta.genres = steam_genres(client, app).await;
+                }
+                return Ok(Some(hit.meta));
+            }
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_compare_across_catalogues() {
+        assert_eq!(
+            normalize("Legend of Zelda, The - Majora's Mask 3D (USA) (En,Fr,Es)"),
+            normalize("The Legend of Zelda: Majora’s Mask 3D")
+        );
+        assert_eq!(normalize("Pokémon® Platino™"), "pokemon platino");
+        assert_ne!(normalize("Mario Kart 8 Deluxe"), normalize("Mario Kart 8"));
+    }
+
+    #[test]
+    fn ranks_exact_western_editions_first() {
+        let names = [
+            "New Super Mario Bros. Wii (Japan)",
+            "Super Mario Bros. (Japan)",
+            "Super Mario Bros. (USA)",
+            "Super Mario Bros. (USA) (Demo)",
+            "Tetris (USA)",
+        ];
+        assert_eq!(
+            rank_names(names.into_iter(), "Super Mario Bros"),
+            ["Super Mario Bros. (USA)", "New Super Mario Bros. Wii (Japan)"]
+        );
+    }
+
+    #[test]
+    fn image_files_are_stable_and_checked() {
+        let images = Images {
+            dir: "x".into(),
+            missing: HashSet::from(["https://a/no.png".to_owned()]),
+        };
+        assert_eq!(images.path("https://a/b.PNG?t=1"), images.path("https://a/b.PNG?t=2"));
+        assert_ne!(images.path("https://a/b.png"), images.path("https://a/c.png"));
+        assert_eq!(images.resolve("https://a/no.png"), None);
+        assert!(is_image(b"\x89PNG\r\n") && !is_image(b"<html>"));
+        assert_eq!(year_in("2017 video game"), Some(2017));
+        assert_eq!(shorten("Corto."), "Corto.");
+        assert!(shorten(&"ñandú veloz. ".repeat(60)).chars().count() <= 321);
+    }
+}

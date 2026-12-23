@@ -1,0 +1,359 @@
+//! Lectura y validación de `library.json`.
+
+use crate::art::Metas;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Emulator {
+    pub exe: String,
+    #[serde(default = "rom_only")]
+    pub args: Vec<String>,
+}
+
+fn rom_only() -> Vec<String> {
+    vec!["{rom}".into()]
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Launch {
+    Steam {
+        app_id: u32,
+        label: Option<String>,
+    },
+    Exe {
+        path: String,
+        #[serde(default)]
+        args: Vec<String>,
+        cwd: Option<String>,
+        #[serde(default)]
+        admin: bool,
+        /// Carpeta cuyos procesos cuentan como "el juego" al medir el tiempo.
+        track_dir: Option<String>,
+        label: Option<String>,
+    },
+    Emulator {
+        emulator: String,
+        rom: String,
+        label: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: String,
+    pub title: String,
+    pub platform: String,
+    pub year: Option<u32>,
+    pub developer: Option<String>,
+    pub description: Option<String>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub cover: Option<String>,
+    pub hero: Option<String>,
+    pub logo: Option<String>,
+    #[serde(default)]
+    pub screenshots: Vec<String>,
+    #[serde(deserialize_with = "one_or_many")]
+    pub launch: Vec<Launch>,
+}
+
+/// `launch` puede ser un objeto o una lista de objetos.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Launch>, D::Error> {
+    let items = match Value::deserialize(d)? {
+        Value::Array(items) => items,
+        one => vec![one],
+    };
+    if items.is_empty() {
+        return Err(serde::de::Error::custom("\"launch\" está vacío"));
+    }
+    items
+        .into_iter()
+        .map(|v| serde_json::from_value(v).map_err(serde::de::Error::custom))
+        .collect()
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Library {
+    pub platforms: BTreeMap<String, String>,
+    pub emulators: HashMap<String, Emulator>,
+    pub games: Vec<Game>,
+    /// Entradas descartadas y su motivo. El resto de la biblioteca sigue cargando.
+    pub warnings: Vec<String>,
+}
+
+/// Un error aquí significa que el archivo entero es inservible. Los fallos de
+/// un juego concreto van a `warnings`.
+pub fn parse(text: &str) -> Result<Library, String> {
+    #[derive(Deserialize)]
+    struct Raw {
+        #[serde(default)]
+        platforms: BTreeMap<String, String>,
+        #[serde(default)]
+        emulators: BTreeMap<String, Value>,
+        games: Vec<Value>,
+    }
+
+    let raw: Raw =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let mut lib = Library {
+        platforms: raw.platforms,
+        ..Default::default()
+    };
+
+    for (id, value) in raw.emulators {
+        match serde_json::from_value(value) {
+            Ok(e) => {
+                lib.emulators.insert(id, e);
+            }
+            Err(e) => lib.warnings.push(format!("Emulador \"{id}\": {e}")),
+        }
+    }
+
+    let mut seen = HashSet::new();
+    for (i, value) in raw.games.into_iter().enumerate() {
+        let name = ["title", "id"]
+            .iter()
+            .find_map(|k| value.get(k)?.as_str())
+            .map_or(format!("Juego n.º {}", i + 1), str::to_owned);
+        let game: Game = match serde_json::from_value(value) {
+            Ok(g) => g,
+            Err(e) => {
+                lib.warnings.push(format!("{name}: {e}"));
+                continue;
+            }
+        };
+        if !seen.insert(game.id.clone()) {
+            lib.warnings.push(format!("{name}: id repetido \"{}\"", game.id));
+            continue;
+        }
+        for l in &game.launch {
+            if let Launch::Emulator { emulator, .. } = l
+                && !lib.emulators.contains_key(emulator)
+            {
+                lib.warnings
+                    .push(format!("{name}: no existe el emulador \"{emulator}\""));
+            }
+        }
+        lib.games.push(game);
+    }
+    Ok(lib)
+}
+
+/// Las rutas relativas parten de la carpeta de datos.
+pub fn resolve(data: &Path, p: &str) -> PathBuf {
+    data.join(p)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LaunchView {
+    pub label: String,
+    /// Motivo por el que no se puede lanzar, si lo hay.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameView {
+    pub id: String,
+    pub title: String,
+    pub platform: String,
+    pub year: Option<u32>,
+    pub developer: Option<String>,
+    pub description: Option<String>,
+    pub genres: Vec<String>,
+    pub tags: Vec<String>,
+    pub cover: Option<String>,
+    pub hero: Option<String>,
+    pub logo: Option<String>,
+    pub screenshots: Vec<String>,
+    pub launch: Vec<LaunchView>,
+    /// Los datos se eligieron a mano en el buscador.
+    pub custom_info: bool,
+}
+
+fn launch_view(lib: &Library, data: &Path, l: &Launch) -> LaunchView {
+    let missing = |what: &str, p: &str| {
+        (!resolve(data, p).is_file()).then(|| format!("No se encuentra {what}: {p}"))
+    };
+    let (label, fallback, problem) = match l {
+        Launch::Steam { label, .. } => (label, "Steam".to_owned(), None),
+        Launch::Exe { path, label, .. } => (label, "PC".to_owned(), missing("el exe", path)),
+        Launch::Emulator {
+            emulator,
+            rom,
+            label,
+        } => {
+            let problem = match lib.emulators.get(emulator) {
+                None => Some(format!("Emulador sin configurar: {emulator}")),
+                Some(e) => missing("el emulador", &e.exe).or_else(|| missing("la ROM", rom)),
+            };
+            (label, emulator.clone(), problem)
+        }
+    };
+    LaunchView {
+        label: label.clone().unwrap_or(fallback),
+        problem,
+    }
+}
+
+/// `image` traduce una dirección de internet a lo que se debe mostrar, o `None`
+/// si se sabe que no existe.
+pub fn view(
+    lib: &Library,
+    data: &Path,
+    steam: Option<&Path>,
+    metas: &Metas,
+    image: &dyn Fn(&str) -> Option<String>,
+) -> Vec<GameView> {
+    let empty = Default::default();
+    lib.games
+        .iter()
+        .map(|g| {
+            let meta = metas.get(&g.id).unwrap_or(&empty);
+            let app_id = g.launch.iter().find_map(|l| match l {
+                Launch::Steam { app_id, .. } => Some(*app_id),
+                _ => None,
+            });
+            let local = |p: &String| {
+                if p.starts_with("https://") {
+                    return image(p);
+                }
+                let path = resolve(data, p);
+                path.is_file().then(|| path.to_string_lossy().into_owned())
+            };
+            // Lo elegido a mano manda; lo encontrado automáticamente solo rellena huecos.
+            let art = |own: &Option<String>, found: &Option<String>, steam_file: &str| {
+                let own = || own.as_ref().and_then(&local);
+                let found = || found.as_ref().and_then(&local);
+                let steam = || steam_art(steam, app_id?, steam_file).and_then(|p| local(&p));
+                if meta.manual {
+                    found().or_else(own).or_else(steam)
+                } else {
+                    own().or_else(steam).or_else(found)
+                }
+            };
+            let text = |own: &Option<String>, found: &Option<String>| {
+                let (a, b) = if meta.manual { (found, own) } else { (own, found) };
+                a.clone().or_else(|| b.clone())
+            };
+            let list = |own: &Vec<String>, found: &Vec<String>| {
+                let (a, b) = if meta.manual { (found, own) } else { (own, found) };
+                if a.is_empty() { b.clone() } else { a.clone() }
+            };
+            GameView {
+                id: g.id.clone(),
+                title: g.title.clone(),
+                platform: g.platform.clone(),
+                year: if meta.manual { meta.year.or(g.year) } else { g.year.or(meta.year) },
+                developer: text(&g.developer, &meta.developer),
+                description: text(&g.description, &meta.description),
+                genres: list(&g.genres, &meta.genres),
+                tags: g.tags.clone(),
+                cover: art(&g.cover, &meta.cover, "library_600x900.jpg"),
+                hero: art(&g.hero, &meta.hero, "library_hero.jpg"),
+                logo: art(&g.logo, &None, "logo.png"),
+                screenshots: list(&g.screenshots, &meta.screenshots)
+                    .iter()
+                    .filter_map(&local)
+                    .collect(),
+                launch: g.launch.iter().map(|l| launch_view(lib, data, l)).collect(),
+                custom_info: meta.manual,
+            }
+        })
+        .collect()
+}
+
+/// Usa la caché de imágenes de Steam y, si no está, su CDN público.
+fn steam_art(steam: Option<&Path>, app_id: u32, file: &str) -> Option<String> {
+    if let Some(steam) = steam {
+        let cache = steam.join("appcache").join("librarycache");
+        let dir = cache.join(app_id.to_string());
+        let mut candidates = vec![cache.join(format!("{app_id}_{file}")), dir.join(file)];
+        // Las versiones recientes guardan cada imagen en una subcarpeta con hash.
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            candidates.extend(entries.flatten().map(|e| e.path().join(file)));
+        }
+        if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+            return Some(found.to_string_lossy().into_owned());
+        }
+    }
+    Some(format!(
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/{file}"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_single_and_multiple_launches() {
+        let lib = parse(
+            r#"{"emulators":{"pcsx2":{"exe":"p.exe"}},"games":[
+            {"id":"a","title":"A","platform":"steam","launch":{"type":"steam","appId":1}},
+            {"id":"b","title":"B","platform":"ps2","launch":[
+              {"type":"emulator","emulator":"pcsx2","rom":"b.iso"},
+              {"type":"exe","path":"b.exe","trackDir":"C:/b"}]}]}"#,
+        )
+        .unwrap();
+        assert!(lib.warnings.is_empty(), "{:?}", lib.warnings);
+        assert_eq!(lib.games[0].launch.len(), 1);
+        assert_eq!(lib.games[1].launch.len(), 2);
+        assert_eq!(lib.emulators["pcsx2"].args, ["{rom}"]);
+    }
+
+    #[test]
+    fn a_bad_game_does_not_hide_the_rest() {
+        let lib = parse(
+            r#"{"games":[
+            {"id":"a","title":"A","platform":"pc","launch":{"type":"exe","path":"a.exe"}},
+            {"id":"a","title":"Repe","platform":"pc","launch":{"type":"exe","path":"a.exe"}},
+            {"id":"x","title":"Sin launch","platform":"pc"},
+            {"id":"y","title":"Vacio","platform":"pc","launch":[]},
+            {"id":"z","title":"Emu","platform":"gba","launch":{"type":"emulator","emulator":"no","rom":"r"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(lib.games.len(), 2);
+        assert_eq!(lib.warnings.len(), 4, "{:?}", lib.warnings);
+    }
+
+    #[test]
+    fn chosen_art_wins_and_found_art_only_fills_gaps() {
+        use crate::art::Meta;
+        let lib = parse(
+            r#"{"games":[{"id":"a","title":"A","platform":"pc","year":2000,
+            "cover":"https://x/own.png","launch":{"type":"exe","path":"a.exe"}}]}"#,
+        )
+        .unwrap();
+        let show = |manual| {
+            let meta = Meta {
+                manual,
+                year: Some(2020),
+                developer: Some("Dev".into()),
+                cover: Some("https://x/found.png".into()),
+                ..Default::default()
+            };
+            let metas = Metas::from([("a".to_owned(), meta)]);
+            view(&lib, Path::new("."), None, &metas, &|u| Some(u.into())).remove(0)
+        };
+        let auto = show(false);
+        assert_eq!(auto.cover.as_deref(), Some("https://x/own.png"));
+        assert_eq!((auto.year, auto.developer.as_deref()), (Some(2000), Some("Dev")));
+        let chosen = show(true);
+        assert_eq!(chosen.cover.as_deref(), Some("https://x/found.png"));
+        assert_eq!(chosen.year, Some(2020));
+    }
+
+    #[test]
+    fn tolerates_bom_and_rejects_broken_json() {
+        assert!(parse("\u{feff}{\"games\":[]}").is_ok());
+        assert!(parse("{\"games\":[").is_err());
+    }
+}

@@ -1,0 +1,25 @@
+# Gameflix
+
+Launcher personal de juegos para Windows, con interfaz tipo Netflix.
+Tauri 2 (Rust) + React + TypeScript. La biblioteca es un JSON; no hay base de datos.
+
+## Estructura
+
+- `src-tauri/src/`: `library.rs` (formato y validación), `launch.rs` (lanzar y medir tiempo), `state.rs` (favoritos y tiempo), `art.rs` (buscar y guardar carátulas), `lib.rs` (comandos, recarga y actualizaciones).
+- `src-tauri/library-guide.md`: formato de `library.json` y cómo buscar juegos. La app la copia como `CLAUDE.md` en la carpeta de datos si no existe. **Léela antes de tocar la biblioteca** y actualízala si cambia el formato.
+- `src/`: interfaz. `useGamepad.ts` es la navegación con mando y flechas; `InfoDialog.tsx`, el buscador de carátulas.
+
+Los datos del usuario están en `Documentos\Gameflix`, nunca en el repositorio. Es público: no subas bibliotecas, rutas personales ni claves.
+
+## Comandos
+
+- `npm run tauri dev`: desarrollo.
+- `npm run tauri build`: instalador local en `src-tauri/target/release/bundle/nsis`.
+- `cd src-tauri && cargo test --release --lib --features tauri/custom-protocol`: pruebas, reutilizando lo compilado.
+- `GAMEFLIX_DATA`: variable de entorno para usar otra carpeta de datos. Úsala en pruebas.
+
+## Publicar una versión
+
+`npm version patch` (o `minor`) y `git push --follow-tags`. La etiqueta `v*` lanza `.github/workflows/release.yml`, que prueba, compila, firma y publica la release. Las apps instaladas ofrecen la actualización al abrirse.
+
+La versión sale solo de `package.json`. La clave de firma es el secreto `TAURI_SIGNING_PRIVATE_KEY`: si se pierde, las apps instaladas no podrán actualizarse solas.

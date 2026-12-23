@@ -1,0 +1,280 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { imageUrl, type Game, type GameState } from "./api";
+import { hue, playTime } from "./format";
+
+export interface Actions {
+  open: (game: Game) => void;
+  findInfo: (game: Game) => void;
+  play: (game: Game, option?: number) => void;
+  toggleFavorite: (game: Game) => void;
+  stateOf: (game: Game) => GameState;
+  isRunning: (game: Game) => boolean;
+  platform: (id: string) => string;
+}
+
+/** Imagen que desaparece sin dejar hueco roto si no carga. */
+function Img(props: {
+  src: string | null;
+  className: string;
+  alt?: string;
+  onMissing?: () => void;
+}) {
+  const { src, className, alt = "", onMissing } = props;
+  const [failed, setFailed] = useState<string | null>(null);
+  const [wide, setWide] = useState(false);
+  if (!src || failed === src) return null;
+  return (
+    <img
+      className={wide ? `${className} wide` : className}
+      src={imageUrl(src)}
+      alt={alt}
+      loading="lazy"
+      draggable={false}
+      onLoad={(e) => setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)}
+      onError={() => {
+        setFailed(src);
+        onMissing?.();
+      }}
+    />
+  );
+}
+
+const tint = (game: Game) => ({ "--hue": hue(game.title) }) as CSSProperties;
+
+function PlayButton({ game, actions }: { game: Game; actions: Actions }) {
+  const running = actions.isRunning(game);
+  return (
+    <button className="btn primary" disabled={running} onClick={() => actions.play(game)}>
+      {running ? "Jugando…" : "▶ Jugar"}
+    </button>
+  );
+}
+
+function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
+  const { favorite } = actions.stateOf(game);
+  return (
+    <button
+      className="btn round"
+      aria-pressed={favorite}
+      aria-label={favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+      title={favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+      onClick={() => actions.toggleFavorite(game)}
+    >
+      {favorite ? "♥" : "♡"}
+    </button>
+  );
+}
+
+export function Card({ game, actions }: { game: Game; actions: Actions }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const noCover = !game.cover || failed === game.cover;
+  const running = actions.isRunning(game);
+  const broken = game.launch.every((l) => l.problem);
+  const details = [playTime(actions.stateOf(game).playSeconds), game.genres[0]].filter(Boolean);
+  return (
+    <div className="card" style={tint(game)} data-game={game.id}>
+      <button className="card-open" onClick={() => actions.open(game)} aria-label={game.title}>
+        <span className="card-fallback">{game.title}</span>
+        <Img className="card-cover" src={game.cover} onMissing={() => setFailed(game.cover)} />
+        {running && <span className="badge live">Jugando</span>}
+        {!running && broken && <span className="badge">No encontrado</span>}
+        <span className="card-info">
+          <strong>{game.title}</strong>
+          <small>{details.join(" · ")}</small>
+        </span>
+      </button>
+      {noCover && (
+        <button
+          className="card-warning"
+          title="Sin carátula: buscar información"
+          aria-label={`Buscar carátula de ${game.title}`}
+          onClick={() => actions.findInfo(game)}
+        >
+          ⚠
+        </button>
+      )}
+      <button
+        className="card-play"
+        tabIndex={-1}
+        aria-label={`Jugar a ${game.title}`}
+        disabled={running}
+        onClick={() => actions.play(game)}
+      >
+        ▶
+      </button>
+    </div>
+  );
+}
+
+export function Row(props: {
+  title: string;
+  games: Game[];
+  actions: Actions;
+  onSeeAll?: () => void;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const scroll = (direction: number) =>
+    track.current?.scrollBy({
+      left: direction * track.current.clientWidth * 0.8,
+      behavior: "smooth",
+    });
+  return (
+    <section className="row">
+      <header>
+        <h2>{props.title}</h2>
+        <span className="count">{props.games.length}</span>
+        {props.onSeeAll && (
+          <button className="link" onClick={props.onSeeAll}>
+            Ver todo ›
+          </button>
+        )}
+      </header>
+      <div className="row-body">
+        <button className="arrow left" aria-label="Anterior" onClick={() => scroll(-1)}>
+          ‹
+        </button>
+        <div className="track" ref={track}>
+          {props.games.map((g) => (
+            <Card key={g.id} game={g} actions={props.actions} />
+          ))}
+        </div>
+        <button className="arrow right" aria-label="Siguiente" onClick={() => scroll(1)}>
+          ›
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Heading({ game }: { game: Game }) {
+  return (
+
+      <h1 className={game.logo ? "with-logo" : undefined}>
+        <span>{game.title}</span>
+        <Img className="logo" src={game.logo} alt="" />
+      </h1>
+
+  );
+}
+
+function Meta({ game, actions }: { game: Game; actions: Actions }) {
+  const parts = [
+    actions.platform(game.platform),
+    game.year,
+    game.developer,
+    playTime(actions.stateOf(game).playSeconds),
+  ].filter(Boolean);
+  return <p className="meta">{parts.join(" · ")}</p>;
+}
+
+export function Hero({ game, actions }: { game: Game; actions: Actions }) {
+  return (
+    <section className="hero" style={tint(game)} data-game={game.id}>
+      <Img className="hero-image" src={game.hero} />
+      <div className="hero-content">
+        <Heading game={game} />
+        <Meta game={game} actions={actions} />
+        {game.description && <p className="description">{game.description}</p>}
+        <div className="buttons">
+          <PlayButton game={game} actions={actions} />
+          <button className="btn" onClick={() => actions.open(game)}>
+            Más información
+          </button>
+          <FavoriteButton game={game} actions={actions} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function Modal(props: {
+  label: string;
+  onClose: () => void;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const { label, onClose, style, children } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
+  // En fase de layout: al cerrar, el diálogo devuelve el foco a donde estaba.
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    element?.querySelector<HTMLElement>(".primary:not(:disabled)")?.focus();
+    return () => element?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="details"
+      style={style}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="details-body">
+        <button className="btn round close" aria-label="Cerrar" onClick={onClose}>
+          ✕
+        </button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function Details(props: { game: Game; actions: Actions; onClose: () => void }) {
+  const { game, actions, onClose } = props;
+  const lastPlayed = actions.stateOf(game).lastPlayed;
+  return (
+    <Modal label={game.title} style={tint(game)} onClose={onClose}>
+        <div className="details-hero">
+          <Img className="hero-image" src={game.hero} />
+          <Heading game={game} />
+        </div>
+        <div className="details-text">
+          <div className="buttons">
+            {game.launch.length === 1 ? (
+              <PlayButton game={game} actions={actions} />
+            ) : (
+              game.launch.map((l, i) => (
+                <button
+                  key={i}
+                  className={i === 0 ? "btn primary" : "btn"}
+                  disabled={actions.isRunning(game)}
+                  onClick={() => actions.play(game, i)}
+                >
+                  ▶ {l.label}
+                </button>
+              ))
+            )}
+            <FavoriteButton game={game} actions={actions} />
+          </div>
+          <button className={game.cover ? "link" : "btn warn"} onClick={() => actions.findInfo(game)}>
+            {game.cover ? "Cambiar carátula o información" : "⚠ Sin carátula: buscar información"}
+          </button>
+          {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
+          <Meta game={game} actions={actions} />
+          {lastPlayed && (
+            <p className="meta">
+              Última vez: {new Date(lastPlayed).toLocaleDateString("es", { dateStyle: "long" })}
+            </p>
+          )}
+          {game.description && <p>{game.description}</p>}
+          <div className="chips">
+            {[...game.genres, ...game.tags].map((t) => (
+              <span key={t}>{t}</span>
+            ))}
+          </div>
+          {game.screenshots.length > 0 && (
+            <div className="screenshots">
+              {game.screenshots.map((s) => (
+                <Img key={s} className="screenshot" src={s} alt={`Captura de ${game.title}`} />
+              ))}
+            </div>
+          )}
+        </div>
+    </Modal>
+  );
+}
