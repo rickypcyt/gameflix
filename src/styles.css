@@ -197,31 +197,35 @@ main.browse { padding: 88px var(--edge) 60px; }
 .hints b { display: inline-block; min-width: 24px; padding: 2px 7px; border-radius: 99px; background: #fff; color: #111; text-align: center; font-size: 12px; }
 
 .controls summary { width: fit-content; cursor: pointer; font-weight: 600; }
-.controls dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 20px; margin: 12px 0 0; }
-.controls div { display: flex; align-items: center; gap: 10px; }
-.controls dt { padding: 2px 9px; border: 1px solid #4a4a58; border-bottom-width: 3px; border-radius: 6px; background: var(--line); font-size: 13px; white-space: nowrap; }
-.controls dd { display: grid; margin: 0; line-height: 1.3; }
-.controls dd strong { font-weight: 600; }
-.controls dd span { color: var(--muted); font-size: 13px; }
-.controls dd span:only-child { color: inherit; font-size: inherit; }
+.controls .keys { margin-top: 14px; }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 8px; margin: 0; }
+.keys div { display: grid; grid-template-columns: 118px 1fr; align-items: center; gap: 12px; min-height: 50px; padding: 6px 12px; border-radius: 8px; background: #ffffff0d; }
+.keys dt { justify-self: start; padding: 2px 9px; border: 1px solid #4a4a58; border-bottom-width: 3px; border-radius: 6px; background: var(--line); font-size: 13px; }
+.keys dd { display: grid; margin: 0; line-height: 1.25; }
+.keys dd strong { font-weight: 600; font-size: 15px; }
+.keys dd span { color: var(--muted); font-size: 13px; }
+.keys dd span:only-child { color: inherit; font-size: 15px; }
 
 .now {
-  display: grid; grid-template-columns: 180px 1fr; gap: 28px; padding: 92px var(--edge) 34px;
+  display: grid; grid-template-columns: 180px 1fr; grid-template-rows: auto 1fr; gap: 20px 28px; padding: 92px var(--edge) 34px;
   background: linear-gradient(160deg, hsl(var(--hue) 45% 22%), var(--bg) 85%);
 }
 .now + .now { padding-top: 24px; }
-.now-cover { position: relative; align-self: start; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px; background: var(--line); }
+.now-cover { position: relative; grid-row: 1 / 3; align-self: start; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px; background: var(--line); }
+.now-head { align-self: center; min-width: 0; }
 .now .badge { position: static; display: inline-block; }
 .now h1 { margin: 10px 0 4px; font-size: clamp(24px, 3vw, 36px); line-height: 1.1; }
-.now .controls dl, .now dl { margin-top: 20px; }
 .browse .now { margin-bottom: 28px; padding: 24px; border-radius: 12px; }
 
 /* En ventanas medianas las plataformas ocupan su propia fila. */
 @media (max-width: 1100px) {
   nav { height: 104px; flex-wrap: wrap; align-content: center; gap: 6px 14px; background: linear-gradient(#0b0b0ff2 75%, #0b0b0f00); }
   .brand { margin-right: auto; }
-  .tabs { order: 1; flex: 0 0 100%; }
+  .tabs { order: 1; flex: 0 0 100%; gap: 14px; font-size: 14px; }
   main.browse { padding-top: 124px; }
   .notice { margin-top: 112px; }
-  .now { grid-template-columns: 130px 1fr; gap: 20px; padding-top: 124px; }
+  /* Carátula pequeña junto al título y los controles a todo el ancho. */
+  .now { grid-template-columns: 84px 1fr; gap: 18px; padding-top: 120px; }
+  .now-cover { grid-row: auto; }
+  .now .keys { grid-column: 1 / -1; }
 }

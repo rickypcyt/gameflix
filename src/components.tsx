@@ -193,7 +193,7 @@ export function Hero({ game, actions }: { game: Game; actions: Actions }) {
 /** Cada acción puede ser "botón · qué hace" o solo el botón. */
 function Controls({ game }: { game: Game }) {
   return (
-    <dl>
+    <dl className="keys">
       {game.controls.map(([key, action]) => {
         const [button, ...does] = action.split(" · ");
         return (
@@ -213,20 +213,19 @@ function Controls({ game }: { game: Game }) {
 /** Lo que se ve al volver a Gameflix con un juego abierto. */
 export function NowPlaying({ game, actions }: { game: Game; actions: Actions }) {
   return (
-    <section className="now controls" style={tint(game)} data-game={game.id}>
+    <section className="now" style={tint(game)} data-game={game.id}>
       <button className="now-cover" aria-label={`Ficha de ${game.title}`} onClick={() => actions.open(game)}>
         <Img className="card-cover" src={game.cover} />
       </button>
-      <div>
+      <div className="now-head">
         <span className="badge live">Jugando ahora</span>
         <h1>{game.title}</h1>
         <Meta game={game} actions={actions} />
-        {game.controls.length > 0 ? (
-          <Controls game={game} />
-        ) : (
+        {game.controls.length === 0 && (
           <p className="meta">Este juego no tiene controles guardados.</p>
         )}
       </div>
+      {game.controls.length > 0 && <Controls game={game} />}
     </section>
   );
 }
