@@ -98,6 +98,10 @@ impl App {
                 inner.error = state::write_atomic(&self.backup_path(), &text)
                     .err()
                     .map(|e| format!("No se pudo guardar la copia de seguridad: {e}"));
+                let Inner { library, store, error, .. } = &mut *inner;
+                if let Err(e) = store.note_added(library.games.iter().map(|g| g.id.as_str())) {
+                    error.get_or_insert(e);
+                }
             }
             Err(e) => inner.error = Some(format!("library.json tiene un error: {e}")),
         }

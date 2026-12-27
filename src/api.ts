@@ -49,6 +49,8 @@ export interface GameState {
   favorite: boolean;
   playSeconds: number;
   lastPlayed: number | null;
+  /** Cuándo apareció en la biblioteca; 0 si fue antes de que se anotara. */
+  added: number | null;
 }
 
 export interface Snapshot {

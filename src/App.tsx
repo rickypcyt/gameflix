@@ -22,7 +22,7 @@ import { emulatorName, platformName, searchable, sortPlatforms } from "./format"
 /** Pestaña que no es una plataforma. */
 const EMULATORS = "#emuladores";
 
-const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null };
+const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null, added: null };
 const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
 
 export default function App() {
@@ -146,6 +146,12 @@ export default function App() {
   const recent = games
     .filter((g) => actions.stateOf(g).lastPlayed)
     .sort((a, b) => actions.stateOf(b).lastPlayed! - actions.stateOf(a).lastPlayed!);
+  // A igual fecha gana el que está más abajo en la biblioteca. `games` puede venir ordenado.
+  const position = new Map(data.games.map((g, i) => [g.id, i]));
+  const added = (g: Game) => actions.stateOf(g).added ?? 0;
+  const newest = [...games]
+    .sort((a, b) => added(b) - added(a) || position.get(b.id)! - position.get(a.id)!)
+    .slice(0, 5);
   const favorites = games.filter((g) => actions.stateOf(g).favorite);
   const featured =
     recent[0] ?? games.find((g) => g.hero && g.description) ?? games.find((g) => g.hero) ?? games[0];
@@ -331,6 +337,7 @@ export default function App() {
             {recent.length > 0 && (
               <Row title="Seguir jugando" games={recent.slice(0, 12)} actions={actions} wide />
             )}
+            <Row title="Añadidos recientemente" games={newest} actions={actions} />
             {favorites.length > 0 && <Row title="Favoritos" games={favorites} actions={actions} />}
             {platforms.map((p) => (
               <Row

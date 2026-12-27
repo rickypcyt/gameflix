@@ -295,6 +295,8 @@ img.loading { opacity: 0 !important; }
     display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 14px;
     overflow: visible; padding-block: 12px 18px;
   }
+  /* Cinco juegos, como los añadidos recientemente, en una sola fila. */
+  .track:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, 1fr); }
   .track:has(.wide) { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   /* Dos filas de lo último bastan: debajo está la biblioteca entera. */
   .track .wide:nth-child(n + 7) { display: none; }
