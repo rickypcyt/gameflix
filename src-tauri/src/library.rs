@@ -242,7 +242,7 @@ pub fn view(
     data: &Path,
     steam: Option<&Path>,
     metas: &Metas,
-    image: &dyn Fn(&str) -> Option<String>,
+    image: &dyn Fn(&str, &str, &str) -> Option<String>,
 ) -> Vec<GameView> {
     let empty = Default::default();
     lib.games
@@ -253,18 +253,25 @@ pub fn view(
                 Launch::Steam { app_id, .. } => Some(*app_id),
                 _ => None,
             });
-            let local = |p: &String| {
+            let local = |slot: &str, p: &String| {
                 if p.starts_with("https://") {
-                    return image(p);
+                    return image(&g.id, slot, p);
                 }
                 let path = resolve(data, p);
                 path.is_file().then(|| path.to_string_lossy().into_owned())
             };
             // Lo elegido a mano manda; lo encontrado automáticamente solo rellena huecos.
-            let art = |own: &Option<String>, found: &Option<String>, steam_file: &str| {
-                let own = || own.as_ref().and_then(&local);
-                let found = || found.as_ref().and_then(&local);
-                let steam = || steam_art(steam, app_id?, steam_file).and_then(|p| local(&p));
+            let art = |slot: &str, own: &Option<String>, found: &Option<String>, file: &str| {
+                let own = || own.as_ref().and_then(|p| local(slot, p));
+                let found = || found.as_ref().and_then(|p| local(slot, p));
+                // La copia de Steam tiene menos calidad: solo vale mientras se baja la buena.
+                let steam = || {
+                    let shown = local(slot, &steam_url(app_id?, file));
+                    match shown {
+                        Some(path) if !path.starts_with("https://") => Some(path),
+                        other => steam.and_then(|s| steam_cache(s, app_id?, file)).or(other),
+                    }
+                };
                 if meta.manual {
                     found().or_else(own).or_else(steam)
                 } else {
@@ -288,12 +295,12 @@ pub fn view(
                 description: text(&g.description, &meta.description),
                 genres: list(&g.genres, &meta.genres),
                 tags: g.tags.clone(),
-                cover: art(&g.cover, &meta.cover, "library_600x900.jpg"),
-                hero: art(&g.hero, &meta.hero, "library_hero.jpg"),
-                logo: art(&g.logo, &None, "logo.png"),
+                cover: art("cover", &g.cover, &meta.cover, "library_600x900.jpg"),
+                hero: art("hero", &g.hero, &meta.hero, "library_hero.jpg"),
+                logo: art("logo", &g.logo, &None, "logo.png"),
                 screenshots: list(&g.screenshots, &meta.screenshots)
                     .iter()
-                    .filter_map(&local)
+                    .filter_map(|p| local("captura", p))
                     .collect(),
                 launch: g.launch.iter().map(|l| launch_view(lib, data, l)).collect(),
                 controls: controls(lib, g),
@@ -303,23 +310,21 @@ pub fn view(
         .collect()
 }
 
-/// Usa la caché de imágenes de Steam y, si no está, su CDN público.
-fn steam_art(steam: Option<&Path>, app_id: u32, file: &str) -> Option<String> {
-    if let Some(steam) = steam {
-        let cache = steam.join("appcache").join("librarycache");
-        let dir = cache.join(app_id.to_string());
-        let mut candidates = vec![cache.join(format!("{app_id}_{file}")), dir.join(file)];
-        // Las versiones recientes guardan cada imagen en una subcarpeta con hash.
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            candidates.extend(entries.flatten().map(|e| e.path().join(file)));
-        }
-        if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
-            return Some(found.to_string_lossy().into_owned());
-        }
+fn steam_url(app_id: u32, file: &str) -> String {
+    format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/{file}")
+}
+
+/// Imagen que ya tiene guardada el propio Steam.
+fn steam_cache(steam: &Path, app_id: u32, file: &str) -> Option<String> {
+    let cache = steam.join("appcache").join("librarycache");
+    let dir = cache.join(app_id.to_string());
+    let mut candidates = vec![cache.join(format!("{app_id}_{file}")), dir.join(file)];
+    // Las versiones recientes guardan cada imagen en una subcarpeta con hash.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        candidates.extend(entries.flatten().map(|e| e.path().join(file)));
     }
-    Some(format!(
-        "https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/{file}"
-    ))
+    let found = candidates.into_iter().find(|p| p.is_file())?;
+    Some(found.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -387,7 +392,7 @@ mod tests {
                 ..Default::default()
             };
             let metas = Metas::from([("a".to_owned(), meta)]);
-            view(&lib, Path::new("."), None, &metas, &|u| Some(u.into())).remove(0)
+            view(&lib, Path::new("."), None, &metas, &|_, _, u| Some(u.into())).remove(0)
         };
         let auto = show(false);
         assert_eq!(auto.cover.as_deref(), Some("https://x/own.png"));

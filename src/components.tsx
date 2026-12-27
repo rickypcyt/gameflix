@@ -7,6 +7,7 @@ export interface Actions {
   open: (game: Game) => void;
   findInfo: (game: Game) => void;
   play: (game: Game, option?: number) => void;
+  stop: (game: Game) => void;
   toggleFavorite: (game: Game) => void;
   stateOf: (game: Game) => GameState;
   isRunning: (game: Game) => boolean;
@@ -22,16 +23,17 @@ function Img(props: {
 }) {
   const { src, className, alt = "", onMissing } = props;
   const [failed, setFailed] = useState<string | null>(null);
-  const [wide, setWide] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);
   if (!src || failed === src) return null;
   return (
     <img
-      className={wide ? `${className} wide` : className}
+      className={loaded === src ? className : `${className} loading`}
       src={imageUrl(src)}
       alt={alt}
       loading="lazy"
+      decoding="async"
       draggable={false}
-      onLoad={(e) => setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)}
+      onLoad={() => setLoaded(src)}
       onError={() => {
         setFailed(src);
         onMissing?.();
@@ -40,13 +42,55 @@ function Img(props: {
   );
 }
 
+/** Portada entera, con ella misma difuminada detrás: las cajas no miden todas igual. */
+function Cover({ game, onMissing }: { game: Game; onMissing?: () => void }) {
+  return (
+    <>
+      <Img className="cover-blur" src={game.cover} />
+      <Img className="cover-image" src={game.cover} onMissing={onMissing} />
+    </>
+  );
+}
+
+/** Banner del juego. Sin él, se compone uno con la portada. */
+function Banner({ game }: { game: Game }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (game.hero && failed !== game.hero) {
+    return <Img className="hero-image" src={game.hero} onMissing={() => setFailed(game.hero)} />;
+  }
+  return (
+    <div className="made-banner">
+      <Img className="cover-blur" src={game.cover} />
+      <Img className="made-cover" src={game.cover} />
+    </div>
+  );
+}
+
 const tint = (game: Game) => ({ "--hue": hue(game.title) }) as CSSProperties;
 
 function PlayButton({ game, actions }: { game: Game; actions: Actions }) {
-  const running = actions.isRunning(game);
+  if (actions.isRunning(game)) return <StopButton game={game} actions={actions} />;
   return (
-    <button className="btn primary" disabled={running} onClick={() => actions.play(game)}>
-      {running ? "Jugando…" : "▶ Jugar"}
+    <button className="btn primary" onClick={() => actions.play(game)}>
+      ▶ Jugar
+    </button>
+  );
+}
+
+/** Pide confirmar: forzar el cierre pierde lo que no se haya guardado. */
+function StopButton({ game, actions }: { game: Game; actions: Actions }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button
+      className="btn stop"
+      title="Fuerza el cierre si se ha quedado congelado"
+      onBlur={() => setSure(false)}
+      onClick={() => {
+        if (sure) actions.stop(game);
+        setSure(!sure);
+      }}
+    >
+      {sure ? "¿Cerrar sin guardar?" : "✕ Forzar cierre"}
     </button>
   );
 }
@@ -66,7 +110,8 @@ function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
   );
 }
 
-export function Card({ game, actions }: { game: Game; actions: Actions }) {
+export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
+  const { game, actions, wide = false } = props;
   const [failed, setFailed] = useState<string | null>(null);
   const noCover = !game.cover || failed === game.cover;
   const running = actions.isRunning(game);
@@ -74,10 +119,14 @@ export function Card({ game, actions }: { game: Game; actions: Actions }) {
   const emulator = emulators(game.launch);
   const details = [playTime(actions.stateOf(game).playSeconds), game.genres[0]].filter(Boolean);
   return (
-    <div className="card" style={tint(game)} data-game={game.id}>
+    <div className={wide ? "card wide" : "card"} style={tint(game)} data-game={game.id}>
       <button className="card-open" onClick={() => actions.open(game)} aria-label={game.title}>
         <span className="card-fallback">{game.title}</span>
-        <Img className="card-cover" src={game.cover} onMissing={() => setFailed(game.cover)} />
+        {wide ? (
+          <Banner game={game} />
+        ) : (
+          <Cover game={game} onMissing={() => setFailed(game.cover)} />
+        )}
         {running && <span className="badge live">Jugando</span>}
         {!running && broken && <span className="badge">No encontrado</span>}
         {!running && !broken && emulator && <span className="badge">{emulator}</span>}
@@ -86,7 +135,7 @@ export function Card({ game, actions }: { game: Game; actions: Actions }) {
           <small>{details.join(" · ")}</small>
         </span>
       </button>
-      {noCover && (
+      {noCover && !wide && (
         <button
           className="card-warning"
           title="Sin carátula: buscar información"
@@ -113,6 +162,8 @@ export function Row(props: {
   title: string;
   games: Game[];
   actions: Actions;
+  /** Tarjetas apaisadas con el banner. */
+  wide?: boolean;
   onSeeAll?: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -138,7 +189,7 @@ export function Row(props: {
         </button>
         <div className="track" ref={track}>
           {props.games.map((g) => (
-            <Card key={g.id} game={g} actions={props.actions} />
+            <Card key={g.id} game={g} actions={props.actions} wide={props.wide} />
           ))}
         </div>
         <button className="arrow right" aria-label="Siguiente" onClick={() => scroll(1)}>
@@ -151,12 +202,10 @@ export function Row(props: {
 
 function Heading({ game }: { game: Game }) {
   return (
-
-      <h1 className={game.logo ? "with-logo" : undefined}>
-        <span>{game.title}</span>
-        <Img className="logo" src={game.logo} alt="" />
-      </h1>
-
+    <h1 className={game.logo ? "with-logo" : undefined}>
+      <span>{game.title}</span>
+      <Img className="logo" src={game.logo} alt="" />
+    </h1>
   );
 }
 
@@ -174,7 +223,7 @@ function Meta({ game, actions }: { game: Game; actions: Actions }) {
 export function Hero({ game, actions }: { game: Game; actions: Actions }) {
   return (
     <section className="hero" style={tint(game)} data-game={game.id}>
-      <Img className="hero-image" src={game.hero} />
+      <Banner key={game.id} game={game} />
       <div className="hero-content">
         <Heading game={game} />
         <Meta game={game} actions={actions} />
@@ -196,7 +245,7 @@ export function NowPlaying({ game, actions }: { game: Game; actions: Actions }) 
   return (
     <section className="now" style={tint(game)} data-game={game.id}>
       <button className="now-cover" aria-label={`Ficha de ${game.title}`} onClick={() => actions.open(game)}>
-        <Img className="card-cover" src={game.cover} />
+        <Cover game={game} />
       </button>
       <div className="now-head">
         <span className="badge live">Jugando ahora</span>
@@ -205,6 +254,9 @@ export function NowPlaying({ game, actions }: { game: Game; actions: Actions }) 
         {game.controls.length === 0 && (
           <p className="meta">Este juego no tiene controles guardados.</p>
         )}
+        <div className="buttons">
+          <StopButton game={game} actions={actions} />
+        </div>
       </div>
       {game.controls.length > 0 && <Controls game={game} />}
     </section>
@@ -254,19 +306,18 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
   return (
     <Modal label={game.title} style={tint(game)} onClose={onClose}>
         <div className="details-hero">
-          <Img className="hero-image" src={game.hero} />
+          <Banner game={game} />
           <Heading game={game} />
         </div>
         <div className="details-text">
           <div className="buttons">
-            {game.launch.length === 1 ? (
+            {game.launch.length === 1 || actions.isRunning(game) ? (
               <PlayButton game={game} actions={actions} />
             ) : (
               game.launch.map((l, i) => (
                 <button
                   key={i}
                   className={i === 0 ? "btn primary" : "btn"}
-                  disabled={actions.isRunning(game)}
                   onClick={() => actions.play(game, i)}
                 >
                   ▶ {l.label}

@@ -58,6 +58,7 @@ export interface Snapshot {
 
 export const getSnapshot = () => invoke<Snapshot>("snapshot");
 export const play = (id: string, option: number) => invoke<void>("play", { id, option });
+export const stop = (id: string) => invoke<void>("stop", { id });
 export const setFavorite = (id: string, favorite: boolean) =>
   invoke<void>("set_favorite", { id, favorite });
 export const searchInfo = (source: Source, query: string, platform: string) =>

@@ -7,6 +7,7 @@ import {
   onChanged,
   play,
   setFavorite,
+  stop,
   toggleFullscreen,
   type Game,
   type Snapshot,
@@ -88,6 +89,13 @@ export default function App() {
       const usable = g.launch.findIndex((l) => !l.problem);
       play(g.id, option ?? Math.max(usable, 0)).then(
         () => setToast(`Abriendo ${g.title}…`),
+        (e) => setToast(String(e)),
+      );
+    },
+    stop: (g) => {
+      setToast(`Cerrando ${g.title}…`);
+      stop(g.id).then(
+        () => setToast(`${g.title} cerrado`),
         (e) => setToast(String(e)),
       );
     },
@@ -281,7 +289,7 @@ export default function App() {
           <>
             {playing.length === 0 && <Hero game={featured} actions={actions} />}
             {recent.length > 0 && (
-              <Row title="Seguir jugando" games={recent.slice(0, 20)} actions={actions} />
+              <Row title="Seguir jugando" games={recent.slice(0, 12)} actions={actions} wide />
             )}
             {favorites.length > 0 && <Row title="Favoritos" games={favorites} actions={actions} />}
             {platforms.map((p) => (

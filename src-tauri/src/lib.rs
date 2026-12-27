@@ -8,9 +8,10 @@ use futures_util::StreamExt;
 use library::{GameView, Library};
 use serde::Serialize;
 use state::{State, Store};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
@@ -37,7 +38,8 @@ struct Inner {
     store: Store,
     metas: Metas,
     images: Images,
-    running: HashSet<String>,
+    /// Juegos abiertos y su señal para forzar el cierre.
+    running: BTreeMap<String, Arc<AtomicBool>>,
 }
 
 #[derive(Serialize)]
@@ -71,7 +73,7 @@ impl App {
             &self.data,
             self.steam.as_deref(),
             &inner.metas,
-            &|url| inner.images.resolve(url),
+            &|id, slot, url| inner.images.resolve(id, slot, url),
         )
     }
 
@@ -167,7 +169,7 @@ fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
         platforms: inner.library.platforms.clone(),
         games,
         state: inner.store.games.clone(),
-        running: inner.running.clone(),
+        running: inner.running.keys().cloned().collect(),
         warnings: inner.library.warnings.clone(),
         error: inner.error.clone(),
     }
@@ -213,7 +215,7 @@ async fn choose_cover(
 ) -> Result<(), String> {
     let image = image.trim().trim_matches('"').to_owned();
     let cover = if image.starts_with("https://") {
-        let path = app.inner.lock().unwrap().images.path(&image);
+        let path = app.inner.lock().unwrap().images.path(&id, "cover", &image);
         match art::download(&app.http, &image, &path).await {
             Download::Saved => image,
             Download::Missing => return Err("Esa dirección no lleva a una imagen".into()),
@@ -225,7 +227,10 @@ async fn choose_cover(
             return Err("Ese archivo no es una imagen PNG, JPG, WebP o GIF".into());
         }
         // Se copia: así no se pierde si luego mueves o borras el original.
-        let dest = app.inner.lock().unwrap().images.path(&format!("{id}:{}:{image}", state::now_ms()));
+        let dir = app.inner.lock().unwrap().images.game_dir(&id);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let ext = Path::new(&image).extension().and_then(|e| e.to_str()).unwrap_or("jpg");
+        let dest = dir.join(format!("propia-{}.{ext}", state::now_ms()));
         std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
         dest.to_string_lossy().into_owned()
     };
@@ -275,6 +280,7 @@ fn play(
     id: String,
     option: usize,
 ) -> Result<(), String> {
+    let stop = Arc::new(AtomicBool::new(false));
     let (lib, launch) = {
         let mut inner = app.inner.lock().unwrap();
         let launch = inner
@@ -285,13 +291,14 @@ fn play(
             .and_then(|g| g.launch.get(option))
             .cloned()
             .ok_or("Ese juego ya no está en la biblioteca")?;
-        if !inner.running.insert(id.clone()) {
+        if inner.running.contains_key(&id) {
             return Err("Ese juego ya está abierto".into());
         }
+        inner.running.insert(id.clone(), stop.clone());
         (inner.library.clone(), launch)
     };
 
-    let tracker = match launch::start(&lib, &app.data, &launch) {
+    let mut tracker = match launch::start(&lib, &app.data, &launch) {
         Ok(t) => t,
         Err(e) => {
             app.inner.lock().unwrap().running.remove(&id);
@@ -308,7 +315,7 @@ fn play(
 
     std::thread::spawn(move || {
         let app = handle.state::<App>();
-        tracker.wait(|secs| {
+        tracker.wait(&stop, |secs| {
             let result = app.inner.lock().unwrap().store.update(&id, |g| {
                 g.play_seconds += secs;
                 g.last_played = Some(state::now_ms());
@@ -320,8 +327,26 @@ fn play(
         });
         app.inner.lock().unwrap().running.remove(&id);
         changed(&handle);
+        tracker.clean_up();
     });
     saved
+}
+
+/// Fuerza el cierre de un juego, por ejemplo si se ha quedado congelado.
+#[tauri::command]
+async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
+    let signal = app.inner.lock().unwrap().running.get(&id).cloned();
+    let Some(signal) = signal else { return Ok(()) };
+    signal.store(true, SeqCst);
+    // Los juegos que se abren desde un launcher tardan unos segundos en darse por cerrados.
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if !app.inner.lock().unwrap().running.contains_key(&id) {
+            return Ok(());
+        }
+    }
+    signal.store(false, SeqCst);
+    Err("No se pudo cerrar. Prueba desde el Administrador de tareas".into())
 }
 
 fn changed(handle: &AppHandle) {
@@ -353,24 +378,28 @@ fn sync_art(handle: AppHandle) {
 
 async fn download_missing(handle: &AppHandle) {
     let app = handle.state::<App>();
-    let wanted: Vec<(String, PathBuf)> = {
+    let wanted: BTreeMap<PathBuf, String> = {
         let inner = app.inner.lock().unwrap();
-        let games = app.view(&inner);
-        let urls: HashSet<String> = games
-            .into_iter()
-            .flat_map(|g| [g.cover, g.hero, g.logo].into_iter().flatten().chain(g.screenshots))
-            .filter(|i| i.starts_with("https://"))
-            .collect();
-        urls.into_iter()
-            .map(|u| {
-                let path = inner.images.path(&u);
-                (u, path)
-            })
-            .collect()
+        let wanted = RefCell::new(BTreeMap::new());
+        // Se apunta cada imagen que la biblioteca pide y aún no está en su carpeta.
+        library::view(
+            &inner.library,
+            &app.data,
+            app.steam.as_deref(),
+            &inner.metas,
+            &|id, slot, url| {
+                let path = inner.images.path(id, slot, url);
+                if !path.is_file() && !inner.images.missing.contains(url) {
+                    wanted.borrow_mut().insert(path, url.to_owned());
+                }
+                inner.images.resolve(id, slot, url)
+            },
+        );
+        wanted.into_inner()
     };
     let http = &app.http;
     let mut downloads = futures_util::stream::iter(wanted)
-        .map(|(url, path)| async move {
+        .map(|(path, url)| async move {
             let result = art::download(http, &url, &path).await;
             (url, result)
         })
@@ -378,7 +407,12 @@ async fn download_missing(handle: &AppHandle) {
     let mut news = 0;
     while let Some((url, result)) = downloads.next().await {
         match result {
-            Download::Saved => news += 1,
+            Download::Saved => {
+                // Ya está la buena en la carpeta del juego: sobra la copia antigua.
+                let old = app.inner.lock().unwrap().images.old_path(&url);
+                let _ = std::fs::remove_file(old);
+                news += 1;
+            }
             Download::Missing => {
                 app.inner.lock().unwrap().images.missing.insert(url);
                 news += 1;
@@ -404,7 +438,8 @@ async fn find_missing(handle: &AppHandle) -> bool {
         let bare: HashSet<String> = app
             .view(&inner)
             .into_iter()
-            .filter(|g| g.cover.is_none() && art::should_look_up(inner.metas.get(&g.id)))
+            .filter(|g| g.cover.is_none() || g.hero.is_none())
+            .filter(|g| art::should_look_up(inner.metas.get(&g.id)))
             .map(|g| g.id)
             .collect();
         let games: Vec<_> = inner
@@ -423,13 +458,9 @@ async fn find_missing(handle: &AppHandle) -> bool {
             continue;
         };
         found |= result.is_some();
-        let meta = result.unwrap_or(Meta {
-            tried: Some(state::now_ms()),
-            ..Default::default()
-        });
-        // Mientras buscaba, el usuario pudo elegir una a mano.
-        let chosen = app.inner.lock().unwrap().metas.get(&game.id).is_some_and(|m| m.manual);
-        if !chosen && let Err(e) = app.set_meta(&game.id, Some(meta)) {
+        // Se lee ahora: mientras buscaba, el usuario pudo elegir una a mano.
+        let current = app.inner.lock().unwrap().metas.get(&game.id).cloned();
+        if let Err(e) = app.set_meta(&game.id, Some(art::merge(current, result))) {
             eprintln!("{e}");
         }
     }
@@ -493,7 +524,7 @@ pub fn run() {
                     store,
                     metas,
                     images,
-                    running: HashSet::new(),
+                    running: BTreeMap::new(),
                 }),
                 data,
             };
@@ -524,6 +555,7 @@ pub fn run() {
             toggle_fullscreen,
             set_favorite,
             play,
+            stop,
             check_update,
             install_update
         ])

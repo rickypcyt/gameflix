@@ -50,6 +50,9 @@ pub struct Candidate {
     pub source: Source,
     pub steam_app: Option<u32>,
     pub meta: Meta,
+    /// Otros nombres del mismo juego, para reconocerlo en la búsqueda automática.
+    #[serde(skip)]
+    pub aliases: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,7 +98,8 @@ pub fn client() -> Client {
 
 // ---------------------------------------------------------------- imágenes
 
-/// Copia local de las imágenes de internet, con nombre derivado de su dirección.
+/// Copia local de las imágenes: una carpeta por juego, `images/<id>/cover-<hash>.jpg`.
+/// El hash sale de la dirección, así se nota cuándo cambia la imagen elegida.
 pub struct Images {
     dir: PathBuf,
     /// El servidor confirmó que no existen: se trata como si no hubiera imagen.
@@ -115,7 +119,22 @@ impl Images {
         &self.dir
     }
 
-    pub fn path(&self, url: &str) -> PathBuf {
+    pub fn game_dir(&self, id: &str) -> PathBuf {
+        let safe = |c: char| if c.is_alphanumeric() || c == '-' { c } else { '_' };
+        self.dir.join(id.chars().map(safe).collect::<String>())
+    }
+
+    pub fn path(&self, id: &str, slot: &str, url: &str) -> PathBuf {
+        self.game_dir(id).join(format!("{slot}-{}", Self::file_name(url)))
+    }
+
+    /// Hasta la 0.4 estaban todas juntas y con menos calidad. Sirven mientras se
+    /// baja la buena.
+    pub fn old_path(&self, url: &str) -> PathBuf {
+        self.dir.join(Self::file_name(url))
+    }
+
+    fn file_name(url: &str) -> String {
         let clean = url.split(['?', '#']).next().unwrap_or(url);
         let ext = match clean.rsplit('.').next().map(str::to_lowercase).as_deref() {
             Some("png") => "png",
@@ -127,17 +146,16 @@ impl Images {
         let hash = clean.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
         });
-        self.dir.join(format!("{hash:016x}.{ext}"))
+        format!("{hash:016x}.{ext}")
     }
 
     /// Lo que debe mostrar la interfaz: la copia local o, mientras se baja, la dirección.
-    pub fn resolve(&self, url: &str) -> Option<String> {
-        let path = self.path(url);
-        if path.is_file() {
-            Some(path.to_string_lossy().into_owned())
-        } else {
-            (!self.missing.contains(url)).then(|| url.to_owned())
-        }
+    pub fn resolve(&self, id: &str, slot: &str, url: &str) -> Option<String> {
+        [self.path(id, slot, url), self.old_path(url)]
+            .into_iter()
+            .find(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned())
+            .or_else(|| (!self.missing.contains(url)).then(|| url.to_owned()))
     }
 }
 
@@ -156,7 +174,48 @@ pub enum Download {
     Failed,
 }
 
+/// La misma imagen en más calidad, si la fuente la ofrece, y al final la original.
+fn best_versions(url: &str) -> Vec<String> {
+    let clean = url.split('?').next().unwrap_or(url);
+    let mut versions = vec![];
+    if clean.contains("store-images.s-microsoft.com") {
+        // Sin medidas devuelve el original.
+        versions.push(clean.to_owned());
+    } else if clean.contains("nintendo.com/") {
+        versions.push(clean.replace("_image500w.", "."));
+    } else if clean.contains("steamstatic.com/") {
+        for name in ["library_600x900.jpg", "library_capsule.jpg", "library_hero.jpg", "logo.png"] {
+            if let Some(base) = clean.strip_suffix(name) {
+                versions.push(format!("{base}{}", name.replace('.', "_2x.")));
+            }
+        }
+    }
+    versions.push(url.to_owned());
+    versions.dedup();
+    versions
+}
+
+/// Baja la mejor versión que exista.
 pub async fn download(client: &Client, url: &str, path: &Path) -> Download {
+    for version in best_versions(url) {
+        let mut result = download_one(client, &version, path).await;
+        // Algunos servidores cortan cuando se les piden varias a la vez.
+        for wait in [2, 5] {
+            if !matches!(result, Download::Failed) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+            result = download_one(client, &version, path).await;
+        }
+        match result {
+            Download::Missing => {}
+            result => return result,
+        }
+    }
+    Download::Missing
+}
+
+async fn download_one(client: &Client, url: &str, path: &Path) -> Download {
     if !url.starts_with("https://") {
         return Download::Missing;
     }
@@ -186,6 +245,9 @@ pub async fn download(client: &Client, url: &str, path: &Path) -> Download {
         return Download::Missing;
     }
     let tmp = path.with_extension("tmp");
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, path).is_ok() {
         Download::Saved
     } else {
@@ -334,10 +396,10 @@ fn microsoft_candidate(product: &Value) -> Option<Candidate> {
     let info = &product["LocalizedProperties"][0];
     let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
     let images = info["Images"].as_array()?;
-    let image = |purpose: &str, width: u32| {
+    let image = |purpose: &str| {
         let found = images.iter().find(|i| i["ImagePurpose"] == purpose)?;
         let path = found["Uri"].as_str()?.trim_start_matches("https:");
-        Some(format!("https:{path}?w={width}"))
+        Some(format!("https:{path}"))
     };
     Some(Candidate {
         title: text(&info["ProductTitle"])?,
@@ -349,10 +411,11 @@ fn microsoft_candidate(product: &Value) -> Option<Candidate> {
             description: text(&info["ShortDescription"])
                 .or_else(|| text(&info["ProductDescription"]))
                 .map(|d| shorten(&d)),
-            cover: image("Poster", 720).or_else(|| image("BoxArt", 720)),
-            hero: image("SuperHeroArt", 1920),
+            cover: image("Poster").or_else(|| image("BoxArt")),
+            hero: image("SuperHeroArt"),
             ..Default::default()
         },
+        aliases: vec![],
     })
 }
 
@@ -389,6 +452,13 @@ async fn search_nintendo(client: &Client, query: &str) -> Result<Vec<Candidate>,
                     hero: secure(&d["image_url_h2x1_s"]),
                     ..Default::default()
                 },
+                aliases: d["title_extras_txt"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .chain([&d["title_master_s"]])
+                    .filter_map(text)
+                    .collect(),
             })
         })
         .collect())
@@ -465,16 +535,17 @@ fn steam_candidate(item: &Value) -> Option<Candidate> {
             developer: text(&item["basic_info"]["developers"][0]["name"]),
             description: text(&item["basic_info"]["short_description"]),
             cover: asset(&["library_capsule_2x", "library_capsule", "header"]),
-            hero: asset(&["library_hero", "main_capsule_2x", "main_capsule"]),
+            hero: asset(&["library_hero_2x", "library_hero", "main_capsule_2x", "main_capsule"]),
             screenshots: item["screenshots"]["all_ages_screenshots"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|s| Some(format!("{CDN}{}", s["filename"].as_str()?)))
-                .take(4)
+                .take(6)
                 .collect(),
             ..Default::default()
         },
+        aliases: vec![],
     })
 }
 
@@ -570,6 +641,7 @@ async fn search_libretro(
                     .collect(),
                 ..Default::default()
             },
+            aliases: vec![],
         })
         .collect())
 }
@@ -678,6 +750,7 @@ async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>
                     cover: image(p).or_else(|| es.and_then(image)),
                     ..Default::default()
                 },
+                aliases: vec![],
             })
         })
         .collect())
@@ -692,11 +765,23 @@ fn year_in(text: &str) -> Option<u32> {
 
 // ---------------------------------------------------------------- automático
 
-/// ¿Toca buscar la carátula de este juego? Se reintenta cada semana.
+/// ¿Toca buscar la carátula o el banner de este juego? Se reintenta cada semana.
 pub fn should_look_up(meta: Option<&Meta>) -> bool {
-    meta.is_none_or(|m| {
-        !m.manual && m.tried.is_none_or(|t| now_ms().saturating_sub(t) > 7 * DAY_MS)
-    })
+    meta.and_then(|m| m.tried).is_none_or(|t| now_ms().saturating_sub(t) > 7 * DAY_MS)
+}
+
+/// Une lo encontrado con lo que había. De lo elegido a mano solo rellena el banner.
+pub fn merge(current: Option<Meta>, found: Option<Meta>) -> Meta {
+    let mut meta = current.unwrap_or_default();
+    if let Some(found) = found {
+        if !meta.manual && meta.cover.is_none() {
+            meta = found;
+        } else if meta.hero.is_none() {
+            meta.hero = found.hero;
+        }
+    }
+    meta.tried = Some(now_ms());
+    meta
 }
 
 /// Solo acepta títulos idénticos: es mejor avisar que poner la carátula de otro juego.
@@ -715,22 +800,33 @@ pub async fn look_up(client: &Client, cache: &Path, game: &Game) -> Result<Optio
     };
     let mut queries: Vec<&str> = rom.into_iter().chain([game.title.as_str()]).collect();
     queries.dedup_by_key(|q| normalize(q));
+    let mut best: Option<Meta> = None;
     for source in sources {
         for query in &queries {
             let wanted = normalize(query);
             let hit = search(client, cache, *source, &wanted, &game.platform)
                 .await?
                 .into_iter()
-                .find(|c| c.meta.cover.is_some() && normalize(&c.title) == wanted);
-            if let Some(mut hit) = hit {
-                if let Some(app) = hit.steam_app {
-                    hit.meta.genres = steam_genres(client, app).await;
-                }
-                return Ok(Some(hit.meta));
+                .find(|c| {
+                    let mut names = c.aliases.iter().chain([&c.title]);
+                    c.meta.cover.is_some() && names.any(|n| normalize(n) == wanted)
+                });
+            let Some(mut hit) = hit else { continue };
+            if let Some(app) = hit.steam_app {
+                hit.meta.genres = steam_genres(client, app).await;
             }
+            // La carátula sale de la primera fuente; el banner, de la primera que lo tenga.
+            match &mut best {
+                Some(best) => best.hero = hit.meta.hero,
+                None => best = Some(hit.meta),
+            }
+            break;
+        }
+        if best.as_ref().is_some_and(|b| b.hero.is_some()) {
+            break;
         }
     }
-    Ok(None)
+    Ok(best)
 }
 
 #[cfg(test)]
@@ -763,14 +859,45 @@ mod tests {
     }
 
     #[test]
+    fn asks_for_the_best_version_first() {
+        let steam = "https://cdn.cloudflare.steamstatic.com/steam/apps/1/";
+        assert_eq!(
+            best_versions(&format!("{steam}library_hero.jpg")),
+            [format!("{steam}library_hero_2x.jpg"), format!("{steam}library_hero.jpg")]
+        );
+        assert_eq!(
+            best_versions("https://www.nintendo.com/a_image500w.jpg")[0],
+            "https://www.nintendo.com/a.jpg"
+        );
+        assert_eq!(best_versions("https://a/b.png?x=1"), ["https://a/b.png?x=1"]);
+    }
+
+    #[test]
+    fn found_art_respects_what_was_chosen() {
+        let meta = |manual, cover: &str, hero: Option<&str>| Meta {
+            manual,
+            cover: Some(cover.into()),
+            hero: hero.map(str::to_owned),
+            ..Default::default()
+        };
+        let merged = merge(Some(meta(true, "mia", None)), Some(meta(false, "otra", Some("h"))));
+        assert_eq!((merged.cover.as_deref(), merged.hero.as_deref()), (Some("mia"), Some("h")));
+        assert!(merged.manual && !should_look_up(Some(&merged)));
+        assert_eq!(merge(None, Some(meta(false, "c", None))).cover.as_deref(), Some("c"));
+    }
+
+    #[test]
     fn image_files_are_stable_and_checked() {
         let images = Images {
             dir: "x".into(),
             missing: HashSet::from(["https://a/no.png".to_owned()]),
         };
-        assert_eq!(images.path("https://a/b.PNG?t=1"), images.path("https://a/b.PNG?t=2"));
-        assert_ne!(images.path("https://a/b.png"), images.path("https://a/c.png"));
-        assert_eq!(images.resolve("https://a/no.png"), None);
+        let path = |url| images.path("juego", "cover", url);
+        assert_eq!(path("https://a/b.PNG?t=1"), path("https://a/b.PNG?t=2"));
+        assert_ne!(path("https://a/b.png"), path("https://a/c.png"));
+        assert_ne!(images.path("a", "cover", "https://a/b.png"), path("https://a/b.png"));
+        assert_eq!(images.game_dir("../a:b"), Path::new("x").join("___a_b"));
+        assert_eq!(images.resolve("juego", "cover", "https://a/no.png"), None);
         assert!(is_image(b"\x89PNG\r\n") && !is_image(b"<html>"));
         assert_eq!(year_in("2017 video game"), Some(2017));
         assert_eq!(shorten("Corto."), "Corto.");
