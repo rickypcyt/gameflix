@@ -14,6 +14,7 @@ import {
   type Snapshot,
 } from "./api";
 import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
+import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
 import { GenrePicker } from "./GenrePicker";
 import { InfoDialog } from "./InfoDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
@@ -319,7 +320,12 @@ export default function App() {
           </>
         ) : browsing ? (
           <>
-            <h1 className="page-title">
+            <h1
+              className={current ? "page-title themed" : "page-title"}
+              style={current ? themeStyle(current) : undefined}
+            >
+              {current && <ConsoleArt platform={current} />}
+              {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
                 "Resultados"}
               <span className="count">{results.length}</span>
@@ -339,15 +345,18 @@ export default function App() {
             )}
             <Row title="Añadidos recientemente" games={newest} actions={actions} />
             {favorites.length > 0 && <Row title="Favoritos" games={favorites} actions={actions} />}
-            {platforms.map((p) => (
-              <Row
-                key={p}
-                title={platformName(p, names)}
-                games={games.filter((g) => g.platform === p)}
-                actions={actions}
-                onSeeAll={() => goTo(p)}
-              />
-            ))}
+            <div className="platforms">
+              {platforms.map((p) => (
+                <Row
+                  key={p}
+                  platform={p}
+                  title={platformName(p, names)}
+                  games={games.filter((g) => g.platform === p)}
+                  actions={actions}
+                  onSeeAll={() => goTo(p)}
+                />
+              ))}
+            </div>
           </>
         )}
       </main>

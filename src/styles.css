@@ -284,8 +284,47 @@ img.loading { opacity: 0 !important; }
 .now h1 { margin: 10px 0 4px; font-size: clamp(24px, 3vw, 36px); line-height: 1.1; }
 .browse .now { margin-bottom: 28px; padding: 24px; border-radius: 12px; }
 
+/* Panel de cada plataforma, con los colores de su máquina. */
+.platforms { display: flex; flex-wrap: wrap; gap: 22px; padding: 14px calc(var(--edge) - 8px) 0; }
+.themed { position: relative; isolation: isolate; }
+.platforms .themed { flex: 1 1 100%; min-width: 0; margin: 0; padding-top: 16px; }
+/* Las de uno o dos juegos comparten fila si caben. */
+.platforms .few { flex-basis: 400px; }
+.platforms .themed > * { --edge: 20px; }
+.platforms .themed header { position: relative; align-items: center; }
+.platforms .track { padding-bottom: 20px; }
+.platforms .arrow { width: 40px; border-radius: 10px; }
+.console { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.console .fill { fill: currentColor; stroke: none; }
+.console .hole { fill: var(--from); stroke: none; }
+.themed header > .console, .page-title > .console {
+  flex: none; width: 50px; height: 40px; margin-right: 12px; padding: 6px; border-radius: 10px;
+  background: linear-gradient(140deg, var(--from), var(--to)); box-shadow: 0 4px 12px #0006, inset 0 0 0 1px #ffffff40;
+}
+.console-art {
+  position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: 18px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--from) 58%, var(--bg)), color-mix(in srgb, var(--to) 62%, var(--bg)) 75%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--from) 60%, transparent), inset 0 1px 0 #ffffff30;
+}
+.console-art::before { content: ""; position: absolute; inset: 0; opacity: 0.09; background-image: var(--pattern); mask-image: linear-gradient(250deg, #000 10%, #0003 75%); }
+.console-art .console { position: absolute; top: 50%; right: -10px; height: min(118%, 330px); translate: 0 -50%; rotate: -12deg; opacity: 0.16; stroke-width: 1.6; }
+[data-pattern="grid"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h28M1 0v28' stroke-width='1.500'/%3E%3C/svg%3E"); }
+[data-pattern="dots"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='3' fill='white' stroke='none'/%3E%3C/svg%3E"); }
+[data-pattern="lines"] { --pattern: repeating-linear-gradient(120deg, #fff 0 3px, transparent 3px 18px); }
+[data-pattern="rings"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='32' cy='32' r='10'/%3E%3Ccircle cx='32' cy='32' r='22'/%3E%3C/svg%3E"); }
+[data-pattern="waves"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='22' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M0 11q15-14 30 0t30 0'/%3E%3C/svg%3E"); }
+[data-pattern="cubes"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M28 6 50 18v26L28 57 6 44V18ZM6 18l22 13 22-13M28 31v26'/%3E%3C/svg%3E"); }
+[data-pattern="shapes"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='m18 12 11 19H7ZM70 14l16 16M86 14 70 30'/%3E%3Ccircle cx='48' cy='42' r='9'/%3E%3Cpath d='M98 34h16v16H98Z'/%3E%3C/svg%3E"); }
+.page-title.themed { display: flex; align-items: center; min-height: 112px; padding: 20px 24px; }
+.page-title.themed > .console { width: 74px; height: 58px; margin-right: 18px; }
+.page-title.themed .console-art .console { height: 190%; right: 20px; }
+.themed .count, .themed .link { color: #ffffffc4; }
+.themed .link:hover { color: #fff; }
+
 /* En ventanas medianas las plataformas ocupan su propia fila. */
 @media (max-width: 1100px) {
+  .platforms { gap: 16px; }
+  .platforms .few { flex-basis: 300px; }
   nav { height: 104px; flex-wrap: wrap; align-content: center; gap: 6px 14px; background: linear-gradient(#0b0b0ff2 75%, #0b0b0f00); }
   .brand { margin-right: auto; }
   .tabs { order: 1; flex: 0 0 100%; gap: 2px; margin-left: -8px; font-size: 14px; }

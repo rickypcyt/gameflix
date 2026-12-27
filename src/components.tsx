@@ -1,3 +1,4 @@
+import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
@@ -198,8 +199,11 @@ export function Row(props: {
   actions: Actions;
   /** Tarjetas apaisadas con el banner. */
   wide?: boolean;
+  /** Plataforma cuyo panel lleva la sección. */
+  platform?: string;
   onSeeAll?: () => void;
 }) {
+  const { platform } = props;
   const track = useRef<HTMLDivElement>(null);
   const scroll = (direction: number) =>
     track.current?.scrollBy({
@@ -207,8 +211,15 @@ export function Row(props: {
       behavior: "smooth",
     });
   return (
-    <section className="row">
+    <section
+      className={["row", platform && "themed", platform && props.games.length < 3 && "few"]
+        .filter(Boolean)
+        .join(" ")}
+      style={platform ? themeStyle(platform) : undefined}
+    >
+      {platform && <ConsoleArt platform={platform} />}
       <header>
+        {platform && <ConsoleIcon platform={platform} />}
         <h2>{props.title}</h2>
         <span className="count">{props.games.length}</span>
         {props.onSeeAll && (
