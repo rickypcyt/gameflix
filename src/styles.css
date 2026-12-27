@@ -290,6 +290,15 @@ img.loading { opacity: 0 !important; }
   .brand { margin-right: auto; }
   .tabs { order: 1; flex: 0 0 100%; gap: 2px; margin-left: -8px; font-size: 14px; }
   main.browse { padding-top: 124px; }
+  /* Sin carruseles: todos los juegos a la vista, en columnas. */
+  .track {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 14px;
+    overflow: visible; padding-block: 12px 18px;
+  }
+  .track:has(.wide) { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  /* Dos filas de lo último bastan: debajo está la biblioteca entera. */
+  .track .wide:nth-child(n + 7) { display: none; }
+  .arrow { display: none; }
   /* Banner más compacto, para que asome la primera fila de juegos. */
   .hero { padding-bottom: 74px; }
   /* El banner empieza bajo las pestañas, que si no taparían su parte de arriba. */
