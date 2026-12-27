@@ -315,6 +315,16 @@ img.loading { opacity: 0 !important; }
 [data-pattern="waves"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='22' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M0 11q15-14 30 0t30 0'/%3E%3C/svg%3E"); }
 [data-pattern="cubes"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M28 6 50 18v26L28 57 6 44V18ZM6 18l22 13 22-13M28 31v26'/%3E%3C/svg%3E"); }
 [data-pattern="shapes"] { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='m18 12 11 19H7ZM70 14l16 16M86 14 70 30'/%3E%3Ccircle cx='48' cy='42' r='9'/%3E%3Cpath d='M98 34h16v16H98Z'/%3E%3C/svg%3E"); }
+/* Imagen elegida por el usuario: se oscurece por la izquierda para que se lea el texto. */
+.console-art.custom img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.console-art.custom::before { z-index: 1; opacity: 1; mask-image: none; background-image: linear-gradient(90deg, #0b0b0fd9, #0b0b0f73 55%, #0b0b0f40); }
+.panel-edit { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: auto; border-radius: 8px; background: #0006; opacity: 0.75; }
+.panel-edit:hover, .panel-edit:focus-visible { background: #000a; opacity: 1; }
+.panel-edit svg { width: 20px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
+.banner-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.banner-option { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--bg); }
+.banner-option img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.banner-option:hover, .banner-option:focus-visible { outline: 3px solid #fff; }
 .page-title.themed { display: flex; align-items: center; min-height: 112px; padding: 20px 24px; }
 .page-title.themed > .console { width: 74px; height: 58px; margin-right: 18px; }
 .page-title.themed .console-art .console { height: 190%; right: 20px; }

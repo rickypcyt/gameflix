@@ -166,6 +166,24 @@ pub fn is_image(bytes: &[u8]) -> bool {
         || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))
 }
 
+/// Guarda una imagen propia en la carpeta de un juego.
+pub fn store(dir: &Path, slot: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    if !is_image(bytes) {
+        return Err("Ese archivo no es una imagen PNG, JPG, WebP o GIF".into());
+    }
+    let ext = match bytes[0] {
+        0x89 => "png",
+        b'G' => "gif",
+        b'R' => "webp",
+        _ => "jpg",
+    };
+    let path = dir.join(format!("{slot}-{}.{ext}", now_ms()));
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&path, bytes))
+        .map_err(|e| format!("No se pudo guardar la imagen: {e}"))?;
+    Ok(path)
+}
+
 pub enum Download {
     Saved,
     /// No existe o no es una imagen: no merece la pena reintentar.
@@ -832,6 +850,17 @@ pub async fn look_up(client: &Client, cache: &Path, game: &Game) -> Result<Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stores_only_images() {
+        let dir = std::env::temp_dir().join(format!("gameflix-store-{}", now_ms()));
+        assert!(store(&dir, "banner", b"hola").is_err());
+        assert!(!dir.exists());
+        let path = store(&dir, "banner", b"\x89PNG datos").unwrap();
+        assert_eq!(path.extension().unwrap(), "png");
+        assert_eq!(std::fs::read(&path).unwrap(), b"\x89PNG datos");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn titles_compare_across_catalogues() {

@@ -13,7 +13,8 @@ import {
   type Game,
   type Snapshot,
 } from "./api";
-import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
+import { BannerDialog, type BannerTarget } from "./BannerDialog";
+import { Card, Details, EmulatorCard, Hero, NowPlaying, PanelButton, Row, type Actions } from "./components";
 import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
 import { GenrePicker } from "./GenrePicker";
 import { InfoDialog } from "./InfoDialog";
@@ -34,6 +35,7 @@ export default function App() {
   const [genresOpen, setGenresOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [infoId, setInfoId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<BannerTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -61,7 +63,13 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const games = useMemo(() => [...(data?.games ?? [])].sort(byTitle), [data]);
+  const games = useMemo(
+    () =>
+      (data?.games ?? [])
+        .map((g) => ({ ...g, hero: data?.banners[g.id] ?? g.hero }))
+        .sort(byTitle),
+    [data],
+  );
 
   const playing = games.filter((g) => data?.running.includes(g.id));
   const playingIds = playing.map((g) => g.id).join();
@@ -95,6 +103,26 @@ export default function App() {
       setOpenId(null);
       setInfoId(g.id);
     },
+    changeBanner: (g) => {
+      setOpenId(null);
+      const original = data?.games.find((other) => other.id === g.id)?.hero;
+      setBanner({
+        key: g.id,
+        title: g.title,
+        known: [original ?? [], g.screenshots].flat(),
+        query: g.title,
+        platform: g.platform,
+      });
+    },
+    changePanel: (id) =>
+      setBanner({
+        key: `platform:${id}`,
+        title: platformName(id, names),
+        known: games.filter((g) => g.platform === id).flatMap((g) => g.hero ?? []),
+        query: "",
+        platform: id,
+      }),
+    panel: (id) => data?.banners[`platform:${id}`],
     play: (g, option) => {
       setOpenId(null);
       // Sin elección explícita, la primera forma de lanzarlo que funcione.
@@ -126,6 +154,7 @@ export default function App() {
     back: () => {
       if (genresOpen) setGenresOpen(false);
       else if (infoId) setInfoId(null);
+      else if (banner) setBanner(null);
       else if (openId) setOpenId(null);
       else {
         goTo(null);
@@ -324,11 +353,12 @@ export default function App() {
               className={current ? "page-title themed" : "page-title"}
               style={current ? themeStyle(current) : undefined}
             >
-              {current && <ConsoleArt platform={current} />}
+              {current && <ConsoleArt platform={current} banner={actions.panel(current)} />}
               {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
                 "Resultados"}
               <span className="count">{results.length}</span>
+              {current && <PanelButton platform={current} actions={actions} />}
             </h1>
             <div className="grid">
               {results.map((g) => (
@@ -376,6 +406,18 @@ export default function App() {
           onClose={() => setInfoId(null)}
           onDone={(message) => {
             setInfoId(null);
+            setToast(message);
+          }}
+        />
+      )}
+      {banner && (
+        <BannerDialog
+          key={banner.key}
+          target={banner}
+          custom={banner.key in data.banners}
+          onClose={() => setBanner(null)}
+          onDone={(message) => {
+            setBanner(null);
             setToast(message);
           }}
         />

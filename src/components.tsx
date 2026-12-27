@@ -7,6 +7,10 @@ import { emulatorName, emulators, hue, playTime } from "./format";
 export interface Actions {
   open: (game: Game) => void;
   findInfo: (game: Game) => void;
+  changeBanner: (game: Game) => void;
+  changePanel: (platform: string) => void;
+  /** Imagen elegida para el panel de una plataforma. */
+  panel: (platform: string) => string | undefined;
   play: (game: Game, option?: number) => void;
   stop: (game: Game) => void;
   toggleFavorite: (game: Game) => void;
@@ -193,6 +197,23 @@ export function EmulatorCard(props: {
   );
 }
 
+export function PanelButton({ platform, actions }: { platform: string; actions: Actions }) {
+  const label = `Cambiar el fondo de ${actions.platform(platform)}`;
+  return (
+    <button
+      className="panel-edit"
+      title={label}
+      aria-label={label}
+      onClick={() => actions.changePanel(platform)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4" />
+        <circle cx="15.5" cy="9" r="1.5" />
+      </svg>
+    </button>
+  );
+}
+
 export function Row(props: {
   title: string;
   games: Game[];
@@ -203,7 +224,7 @@ export function Row(props: {
   platform?: string;
   onSeeAll?: () => void;
 }) {
-  const { platform } = props;
+  const { platform, actions } = props;
   const track = useRef<HTMLDivElement>(null);
   const scroll = (direction: number) =>
     track.current?.scrollBy({
@@ -217,7 +238,7 @@ export function Row(props: {
         .join(" ")}
       style={platform ? themeStyle(platform) : undefined}
     >
-      {platform && <ConsoleArt platform={platform} />}
+      {platform && <ConsoleArt platform={platform} banner={actions.panel(platform)} />}
       <header>
         {platform && <ConsoleIcon platform={platform} />}
         <h2>{props.title}</h2>
@@ -227,6 +248,7 @@ export function Row(props: {
             Ver todo ›
           </button>
         )}
+        {platform && <PanelButton platform={platform} actions={actions} />}
       </header>
       <div className="row-body">
         <button className="arrow left" aria-label="Anterior" onClick={() => scroll(-1)}>
@@ -330,6 +352,8 @@ export function Modal(props: {
       style={style}
       aria-label={label}
       onCancel={(e) => {
+        // También llega desde el selector de archivos al cancelarlo.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
@@ -373,6 +397,9 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
           </div>
           <button className={game.cover ? "link" : "btn warn"} onClick={() => actions.findInfo(game)}>
             {game.cover ? "Cambiar carátula o información" : "⚠ Sin carátula: buscar información"}
+          </button>
+          <button className="link" onClick={() => actions.changeBanner(game)}>
+            Cambiar banner
           </button>
           {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
           <Meta game={game} actions={actions} />

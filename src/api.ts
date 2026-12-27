@@ -42,6 +42,8 @@ export interface Candidate {
     developer?: string;
     description?: string;
     cover?: string;
+    hero?: string;
+    screenshots?: string[];
   };
 }
 
@@ -59,6 +61,8 @@ export interface Snapshot {
   games: Game[];
   emulators: Emulator[];
   state: Record<string, GameState>;
+  /** Banners elegidos a mano, por juego o por `platform:<id>`. */
+  banners: Record<string, string>;
   running: string[];
   warnings: string[];
   error: string | null;
@@ -76,6 +80,13 @@ export const chooseInfo = (id: string, candidate: Candidate) =>
   invoke<void>("choose_info", { id, candidate });
 export const chooseCover = (id: string, image: string) =>
   invoke<void>("choose_cover", { id, image });
+export const chooseBanner = (key: string, image: string) =>
+  invoke<void>("choose_banner", { key, image });
+export const chooseBannerFile = async (key: string, file: File) =>
+  invoke<void>("choose_banner_file", new Uint8Array(await file.arrayBuffer()), {
+    headers: { key: encodeURIComponent(key) },
+  });
+export const resetBanner = (key: string) => invoke<void>("reset_banner", { key });
 export const resetInfo = (id: string) => invoke<void>("reset_info", { id });
 export const toggleFullscreen = () => invoke<void>("toggle_fullscreen");
 export const checkUpdate = () => invoke<string | null>("check_update");

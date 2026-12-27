@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
+import { imageUrl } from "./api";
 import { hue } from "./format";
+import { LOGOS } from "./logos";
 
-/** Dibujos propios y esquemáticos de cada máquina, sin logotipos. */
+/** Dibujos propios y esquemáticos de cada máquina, para el fondo de su panel. */
 const pad = (
   <>
     <path d="M17 14h30c8 0 12 9 13 20 1 9-7 12-12 5l-4-6H20l-4 6c-5 7-13 4-12-5 1-11 5-20 13-20Z" />
@@ -147,7 +149,7 @@ export function themeStyle(platform: string) {
   return { "--from": from, "--to": to } as CSSProperties;
 }
 
-export function ConsoleIcon({ platform }: { platform: string }) {
+function Drawing({ platform }: { platform: string }) {
   return (
     <svg className="console" viewBox="0 0 64 48" aria-hidden="true">
       {DRAWINGS[theme(platform)[0]]}
@@ -155,11 +157,29 @@ export function ConsoleIcon({ platform }: { platform: string }) {
   );
 }
 
-/** Fondo del panel: color, motivo y la máquina en grande. */
-export function ConsoleArt({ platform }: { platform: string }) {
+/** Logotipo de la plataforma o, si no se tiene, el dibujo. */
+export function ConsoleIcon({ platform }: { platform: string }) {
+  const logo = LOGOS[platform];
+  if (!logo) return <Drawing platform={platform} />;
+  return (
+    <svg className="console" viewBox={logo.viewBox} aria-hidden="true">
+      <path className="fill" d={logo.path} />
+    </svg>
+  );
+}
+
+/** Fondo del panel: la imagen elegida o, sin ella, color, motivo y la máquina en grande. */
+export function ConsoleArt({ platform, banner }: { platform: string; banner?: string }) {
+  if (banner) {
+    return (
+      <div className="console-art custom" aria-hidden="true">
+        <img src={imageUrl(banner)} alt="" draggable={false} />
+      </div>
+    );
+  }
   return (
     <div className="console-art" data-pattern={theme(platform)[3]} aria-hidden="true">
-      <ConsoleIcon platform={platform} />
+      <Drawing platform={platform} />
     </div>
   );
 }

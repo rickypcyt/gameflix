@@ -10,7 +10,7 @@ use serde::Serialize;
 use state::{State, Store};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, SystemTime};
@@ -38,6 +38,8 @@ struct Inner {
     store: Store,
     metas: Metas,
     images: Images,
+    /// Banners elegidos a mano, por juego o por `platform:<id>`. Son archivos de `images`.
+    banners: BTreeMap<String, PathBuf>,
     /// Juegos abiertos y su señal para forzar el cierre.
     running: BTreeMap<String, Arc<AtomicBool>>,
 }
@@ -50,6 +52,7 @@ struct Snapshot {
     games: Vec<GameView>,
     emulators: Vec<EmulatorView>,
     state: State,
+    banners: BTreeMap<String, PathBuf>,
     running: HashSet<String>,
     warnings: Vec<String>,
     error: Option<String>,
@@ -66,6 +69,31 @@ impl App {
 
     fn metadata_path(&self) -> PathBuf {
         self.data.join("metadata.json")
+    }
+
+    fn banners_path(&self) -> PathBuf {
+        self.data.join("banners.json")
+    }
+
+    /// Cambia un banner o, con `None`, lo quita. El archivo anterior sobra.
+    fn set_banner(&self, key: &str, path: Option<PathBuf>) -> Result<(), String> {
+        let mut inner = self.inner.lock().unwrap();
+        let mut banners = inner.banners.clone();
+        let old = match &path {
+            Some(path) => banners.insert(key.to_owned(), path.clone()),
+            None => banners.remove(key),
+        };
+        let text = serde_json::to_string_pretty(&banners).map_err(|e| e.to_string())?;
+        state::write_atomic(&self.banners_path(), &text)
+            .map_err(|e| format!("No se pudo guardar banners.json: {e}"))?;
+        inner.banners = banners;
+        if let Some(old) = old
+            && Some(&old) != path.as_ref()
+            && old.starts_with(inner.images.dir())
+        {
+            let _ = std::fs::remove_file(old);
+        }
+        Ok(())
     }
 
     fn view(&self, inner: &Inner) -> Vec<GameView> {
@@ -169,12 +197,19 @@ fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
             }
         }
     }
+    // Si alguien borró el archivo, vuelve a verse el original.
+    let mut banners = inner.banners.clone();
+    banners.retain(|_, path| path.is_file());
+    for path in banners.values() {
+        let _ = scope.allow_file(path);
+    }
     Snapshot {
         library_path: app.library_path(),
         platforms: inner.library.platforms.clone(),
         games,
         emulators: library::emulators(&inner.library, &app.data),
         state: inner.store.games.clone(),
+        banners,
         running: inner.running.keys().cloned().collect(),
         warnings: inner.library.warnings.clone(),
         error: inner.error.clone(),
@@ -229,21 +264,77 @@ async fn choose_cover(
         }
     } else {
         let bytes = std::fs::read(&image).map_err(|_| "No se encuentra ese archivo")?;
-        if !art::is_image(&bytes) {
-            return Err("Ese archivo no es una imagen PNG, JPG, WebP o GIF".into());
-        }
         // Se copia: así no se pierde si luego mueves o borras el original.
         let dir = app.inner.lock().unwrap().images.game_dir(&id);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let ext = Path::new(&image).extension().and_then(|e| e.to_str()).unwrap_or("jpg");
-        let dest = dir.join(format!("propia-{}.{ext}", state::now_ms()));
-        std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
-        dest.to_string_lossy().into_owned()
+        art::store(&dir, "propia", &bytes)?.to_string_lossy().into_owned()
     };
     let mut meta = app.inner.lock().unwrap().metas.get(&id).cloned().unwrap_or_default();
     meta.manual = true;
     meta.cover = Some(cover);
     app.set_meta(&id, Some(meta))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Usa como banner una dirección https o una imagen que ya está en el PC.
+#[tauri::command]
+async fn choose_banner(
+    handle: AppHandle,
+    app: tauri::State<'_, App>,
+    key: String,
+    image: String,
+) -> Result<(), String> {
+    let image = image.trim().trim_matches('"');
+    let dir = app.inner.lock().unwrap().images.game_dir(&key);
+    let path = if image.starts_with("https://") {
+        let path = app.inner.lock().unwrap().images.path(&key, "banner", image);
+        match art::download(&app.http, image, &path).await {
+            Download::Saved => path,
+            Download::Missing => return Err("Esa dirección no lleva a una imagen".into()),
+            Download::Failed => return Err("No se pudo descargar la imagen".into()),
+        }
+    } else {
+        let bytes = std::fs::read(image).map_err(|_| "No se encuentra esa imagen")?;
+        art::store(&dir, "banner", &bytes)?
+    };
+    app.set_banner(&key, Some(path))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Usa como banner un archivo elegido en la ventana: llegan sus bytes, no su ruta.
+#[tauri::command]
+fn choose_banner_file(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    request: tauri::ipc::Request,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No se recibió la imagen".into());
+    };
+    let key = request.headers().get("key").and_then(|k| k.to_str().ok()).unwrap_or_default();
+    let key = percent_decode(key).ok_or("Falta saber de quién es el banner")?;
+    let dir = app.inner.lock().unwrap().images.game_dir(&key);
+    let path = art::store(&dir, "banner", bytes)?;
+    app.set_banner(&key, Some(path))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Deshace `encodeURIComponent`: las cabeceras no admiten acentos.
+fn percent_decode(text: &str) -> Option<String> {
+    let mut parts = text.split('%');
+    let mut bytes = parts.next()?.as_bytes().to_vec();
+    for part in parts {
+        bytes.push(u8::from_str_radix(part.get(..2)?, 16).ok()?);
+        bytes.extend_from_slice(part[2..].as_bytes());
+    }
+    String::from_utf8(bytes).ok().filter(|key| !key.is_empty())
+}
+
+#[tauri::command]
+fn reset_banner(handle: AppHandle, app: tauri::State<App>, key: String) -> Result<(), String> {
+    app.set_banner(&key, None)?;
     changed(&handle);
     Ok(())
 }
@@ -525,6 +616,10 @@ pub fn run() {
             let store = Store::load(data.join("state.json"))?;
             let metas = art::load(&data.join("metadata.json"))?;
             let images = Images::new(data.join("images"))?;
+            let banners = std::fs::read_to_string(data.join("banners.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
             let app = App {
                 http: art::client(),
                 syncing: AtomicBool::new(false),
@@ -536,6 +631,7 @@ pub fn run() {
                     store,
                     metas,
                     images,
+                    banners,
                     running: BTreeMap::new(),
                 }),
                 data,
@@ -563,6 +659,9 @@ pub fn run() {
             search_info,
             choose_info,
             choose_cover,
+            choose_banner,
+            choose_banner_file,
+            reset_banner,
             reset_info,
             toggle_fullscreen,
             set_favorite,
@@ -574,4 +673,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Gameflix");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn decodes_banner_keys() {
+        assert_eq!(percent_decode("platform%3Awii").as_deref(), Some("platform:wii"));
+        assert_eq!(percent_decode("pok%C3%A9mon").as_deref(), Some("pokémon"));
+        assert_eq!(percent_decode("mal%"), None);
+        assert_eq!(percent_decode("mal%é"), None);
+        assert_eq!(percent_decode(""), None);
+    }
 }
