@@ -41,8 +41,11 @@ const EMULATOR_NAMES: Record<string, string> = {
 /** Emuladores con los que se abre el juego, sin repetir. */
 export function emulators(launch: { emulator: string | null }[]) {
   const ids = [...new Set(launch.flatMap((l) => l.emulator ?? []))];
-  return ids.map((id) => EMULATOR_NAMES[id] ?? id[0].toUpperCase() + id.slice(1)).join(", ");
+  return ids.map(emulatorName).join(", ");
 }
+
+export const emulatorName = (id: string) =>
+  EMULATOR_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 
 /** Las plataformas de PC van primero; las demás, por nombre. */
 const FIRST = ["steam", "pc", "epic", "gog"];

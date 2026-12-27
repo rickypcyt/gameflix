@@ -8,6 +8,8 @@ Esta carpeta contiene la biblioteca del launcher Gameflix.
 - `metadata.json` e `images/`: carátulas y datos que la app encuentra o que el usuario elige en su buscador. Solo los escribe la app: **no los edites**.
 - `library.last-good.json`: última versión válida, la escribe la app. Sirve para recuperar una edición fallida.
 
+En la pestaña Emuladores, la app abre cada emulador de `emulators` sin juego (`exe` sin `args`). Si necesita argumentos para eso, ponlos en `openArgs`.
+
 ## Formato de `library.json`
 
 ```json

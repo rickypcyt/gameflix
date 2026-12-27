@@ -5,6 +5,7 @@ import {
   getSnapshot,
   installUpdate,
   onChanged,
+  openEmulator,
   play,
   setFavorite,
   stop,
@@ -12,11 +13,14 @@ import {
   type Game,
   type Snapshot,
 } from "./api";
-import { Card, Details, Hero, NowPlaying, Row, type Actions } from "./components";
+import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
 import { GenrePicker } from "./GenrePicker";
 import { InfoDialog } from "./InfoDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
-import { platformName, searchable, sortPlatforms } from "./format";
+import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
+
+/** Pestaña que no es una plataforma. */
+const EMULATORS = "#emuladores";
 
 const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null };
 const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
@@ -69,6 +73,13 @@ export default function App() {
   const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
   // La plataforma elegida puede desaparecer al editar el JSON.
   const current = platform && platforms.includes(platform) ? platform : null;
+  const emulatorList = [...(data?.emulators ?? [])]
+    .map((emulator) => ({
+      emulator,
+      games: games.filter((g) => g.launch.some((l) => l.emulator === emulator.id)),
+    }))
+    .sort((a, b) => b.games.length - a.games.length);
+  const inEmulators = platform === EMULATORS && emulatorList.length > 0;
 
   const goTo = (id: string | null) => {
     setPlatform(id);
@@ -123,8 +134,8 @@ export default function App() {
     play: withGame((g) => actions.isRunning(g) || actions.play(g)),
     favorite: withGame(actions.toggleFavorite),
     section: (step) => {
-      const tabs = [null, ...platforms];
-      goTo(tabs[(tabs.indexOf(current) + step + tabs.length) % tabs.length]);
+      const tabs = [null, ...(emulatorList.length > 0 ? [EMULATORS] : []), ...platforms];
+      goTo(tabs[(tabs.indexOf(inEmulators ? EMULATORS : current) + step + tabs.length) % tabs.length]);
       requestAnimationFrame(focusFirst);
     },
     fullscreen: () => void toggleFullscreen().catch((e) => setToast(String(e))),
@@ -151,6 +162,8 @@ export default function App() {
     return words.every((w) => text.includes(w));
   });
   const browsing = current !== null || words.length > 0 || activeGenre !== "";
+  // Al buscar o filtrar desde Emuladores se muestran los juegos.
+  const showEmulators = inEmulators && !browsing;
   const openGame = games.find((g) => g.id === openId);
   const infoGame = games.find((g) => g.id === infoId);
 
@@ -186,9 +199,14 @@ export default function App() {
           GAMEFLIX
         </button>
         <div className="tabs">
-          <button aria-current={!current} onClick={() => goTo(null)}>
+          <button aria-current={!current && !inEmulators} onClick={() => goTo(null)}>
             Inicio
           </button>
+          {emulatorList.length > 0 && (
+            <button aria-current={inEmulators} onClick={() => goTo(EMULATORS)}>
+              Emuladores
+            </button>
+          )}
           {platforms.map((p) => (
             <button key={p} aria-current={current === p} onClick={() => goTo(p)}>
               {platformName(p, names)}
@@ -245,7 +263,7 @@ export default function App() {
         />
       </nav>
 
-      <main className={browsing || !featured ? "browse" : undefined}>
+      <main className={browsing || showEmulators || !featured ? "browse" : undefined}>
         {data.error && (
           <p className="notice error">{data.error}. Se muestra la última versión válida.</p>
         )}
@@ -271,6 +289,28 @@ export default function App() {
             <blockquote>Agrega todos los juegos y ROMs que encuentres</blockquote>
             <p className="path">{data.libraryPath}</p>
           </div>
+        ) : showEmulators ? (
+          <>
+            <h1 className="page-title">
+              Emuladores
+              <span className="count">{emulatorList.length}</span>
+            </h1>
+            <div className="emulators">
+              {emulatorList.map((e) => (
+                <EmulatorCard
+                  key={e.emulator.id}
+                  {...e}
+                  platform={actions.platform}
+                  onOpen={() =>
+                    openEmulator(e.emulator.id).then(
+                      () => setToast(`Abriendo ${emulatorName(e.emulator.id)}…`),
+                      (error) => setToast(String(error)),
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </>
         ) : browsing ? (
           <>
             <h1 className="page-title">

@@ -26,6 +26,11 @@ export interface Game {
   customInfo: boolean;
 }
 
+export interface Emulator {
+  id: string;
+  problem: string | null;
+}
+
 export type Source = "steam" | "microsoft" | "nintendo" | "libretro" | "wikipedia";
 
 export interface Candidate {
@@ -50,6 +55,7 @@ export interface Snapshot {
   libraryPath: string;
   platforms: Record<string, string>;
   games: Game[];
+  emulators: Emulator[];
   state: Record<string, GameState>;
   running: string[];
   warnings: string[];
@@ -59,6 +65,7 @@ export interface Snapshot {
 export const getSnapshot = () => invoke<Snapshot>("snapshot");
 export const play = (id: string, option: number) => invoke<void>("play", { id, option });
 export const stop = (id: string) => invoke<void>("stop", { id });
+export const openEmulator = (id: string) => invoke<void>("open_emulator", { id });
 export const setFavorite = (id: string, favorite: boolean) =>
   invoke<void>("set_favorite", { id, favorite });
 export const searchInfo = (source: Source, query: string, platform: string) =>

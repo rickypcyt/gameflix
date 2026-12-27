@@ -96,6 +96,16 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
     }
 }
 
+/// Abre un emulador sin ningún juego.
+pub fn open_emulator(lib: &Library, data: &Path, id: &str) -> Result<(), String> {
+    let emu = lib.emulators.get(id).ok_or("Ese emulador ya no está en la biblioteca")?;
+    let exe = resolve(data, &emu.exe);
+    if !exe.is_file() {
+        return Err(format!("No se encuentra el emulador: {}", exe.display()));
+    }
+    shell_open(&win(&exe), &emu.open_args, exe.parent(), false)
+}
+
 impl Tracker {
     fn new(target: Target) -> Result<Self, String> {
         let mut t = Self {

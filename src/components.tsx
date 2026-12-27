@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { imageUrl, type Game, type GameState } from "./api";
+import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
-import { emulators, hue, playTime } from "./format";
+import { emulatorName, emulators, hue, playTime } from "./format";
 
 export interface Actions {
   open: (game: Game) => void;
@@ -155,6 +155,40 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
         ▶
       </button>
     </div>
+  );
+}
+
+/** Abre el emulador solo, sin juego. Lo decoran las portadas de sus juegos. */
+export function EmulatorCard(props: {
+  emulator: Emulator;
+  games: Game[];
+  platform: (id: string) => string;
+  onOpen: () => void;
+}) {
+  const { emulator, games, platform, onOpen } = props;
+  const name = emulatorName(emulator.id);
+  const covers = games.filter((g) => g.cover).slice(0, 3);
+  const platforms = [...new Set(games.map((g) => platform(g.platform)))].join(", ");
+  const count = games.length === 1 ? "1 juego" : `${games.length} juegos`;
+  return (
+    <button
+      className="emulator"
+      style={{ "--hue": hue(name) } as CSSProperties}
+      disabled={emulator.problem !== null}
+      onClick={onOpen}
+    >
+      {covers[0] && <Img className="cover-blur" src={covers[0].cover} />}
+      <span className="emulator-covers">
+        {covers.map((g) => (
+          <Img key={g.id} className="emulator-cover" src={g.cover} />
+        ))}
+      </span>
+      <span className="emulator-text">
+        <strong>{name}</strong>
+        <small>{emulator.problem ?? [platforms, count].filter(Boolean).join(" · ")}</small>
+        {!emulator.problem && <span className="btn primary">Abrir</span>}
+      </span>
+    </button>
   );
 }
 

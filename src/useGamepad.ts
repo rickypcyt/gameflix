@@ -40,7 +40,7 @@ export function focusFirst() {
   const root = topDialog() ?? document.querySelector("main") ?? document;
   focus(
     root.querySelector<HTMLElement>(".primary:not(:disabled)") ??
-      root.querySelector<HTMLElement>(".card-open") ??
+      root.querySelector<HTMLElement>(".card-open, .emulator:not(:disabled)") ??
       targets(root)[0],
   );
 }

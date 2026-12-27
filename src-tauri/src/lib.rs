@@ -5,7 +5,7 @@ mod state;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
 use futures_util::StreamExt;
-use library::{GameView, Library};
+use library::{EmulatorView, GameView, Library};
 use serde::Serialize;
 use state::{State, Store};
 use std::cell::RefCell;
@@ -48,6 +48,7 @@ struct Snapshot {
     library_path: PathBuf,
     platforms: BTreeMap<String, String>,
     games: Vec<GameView>,
+    emulators: Vec<EmulatorView>,
     state: State,
     running: HashSet<String>,
     warnings: Vec<String>,
@@ -168,6 +169,7 @@ fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
         library_path: app.library_path(),
         platforms: inner.library.platforms.clone(),
         games,
+        emulators: library::emulators(&inner.library, &app.data),
         state: inner.store.games.clone(),
         running: inner.running.keys().cloned().collect(),
         warnings: inner.library.warnings.clone(),
@@ -330,6 +332,12 @@ fn play(
         tracker.clean_up();
     });
     saved
+}
+
+#[tauri::command]
+fn open_emulator(app: tauri::State<App>, id: String) -> Result<(), String> {
+    let lib = app.inner.lock().unwrap().library.clone();
+    launch::open_emulator(&lib, &app.data, &id)
 }
 
 /// Fuerza el cierre de un juego, por ejemplo si se ha quedado congelado.
@@ -556,6 +564,7 @@ pub fn run() {
             set_favorite,
             play,
             stop,
+            open_emulator,
             check_update,
             install_update
         ])

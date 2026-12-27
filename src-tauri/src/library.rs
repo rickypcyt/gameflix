@@ -11,6 +11,9 @@ pub struct Emulator {
     pub exe: String,
     #[serde(default = "rom_only")]
     pub args: Vec<String>,
+    /// Argumentos para abrirlo solo, sin juego. Casi ninguno los necesita.
+    #[serde(default, rename = "openArgs")]
+    pub open_args: Vec<String>,
     /// Parejas de tecla y acción que se muestran en la ficha.
     #[serde(default)]
     pub controls: Vec<(String, String)>,
@@ -187,6 +190,21 @@ pub struct GameView {
     pub custom_info: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct EmulatorView {
+    pub id: String,
+    pub problem: Option<String>,
+}
+
+pub fn emulators(lib: &Library, data: &Path) -> Vec<EmulatorView> {
+    let view = |(id, e): (&String, &Emulator)| EmulatorView {
+        id: id.clone(),
+        problem: (!resolve(data, &e.exe).is_file())
+            .then(|| format!("No se encuentra el emulador: {}", e.exe)),
+    };
+    lib.emulators.iter().map(view).collect()
+}
+
 fn controls(lib: &Library, game: &Game) -> Vec<(String, String)> {
     if !game.controls.is_empty() {
         return game.controls.clone();
@@ -345,6 +363,8 @@ mod tests {
         assert_eq!(lib.games[0].launch.len(), 1);
         assert_eq!(lib.games[1].launch.len(), 2);
         assert_eq!(lib.emulators["pcsx2"].args, ["{rom}"]);
+        let shown = emulators(&lib, Path::new("."));
+        assert!(shown[0].id == "pcsx2" && shown[0].problem.is_some());
     }
 
     #[test]
