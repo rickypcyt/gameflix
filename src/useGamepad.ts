@@ -141,10 +141,13 @@ export function useGamepad(actions: PadActions) {
       }
     };
 
+    // Solo se lee el mando con la ventana delante y un mando conectado: hacerlo
+    // siempre gasta casi un núcleo, que le hace falta al juego.
+    let resumed = true;
     const poll = (now: number) => {
-      frame = requestAnimationFrame(poll);
       const pad = navigator.getGamepads().find((p) => p?.connected);
-      if (!pad) return;
+      if (!pad || !document.hasFocus()) return stop();
+      frame = requestAnimationFrame(poll);
       const button = (i: number) => pad.buttons[i]?.pressed ?? false;
       const [x = 0, y = 0, , scroll = 0] = pad.axes;
       const vertical = Math.abs(y) >= Math.abs(x);
@@ -161,8 +164,9 @@ export function useGamepad(actions: PadActions) {
         rb: button(5),
         view: button(8),
       };
-      // Con un juego delante, el mando es del juego: se registra lo pulsado sin actuar.
-      const active = document.hasFocus();
+      // Lo que ya venía pulsado al volver del juego se registra sin actuar.
+      const active = !resumed;
+      resumed = false;
       for (const [name, down] of Object.entries(state)) {
         if (!down) {
           held.delete(name);
@@ -181,7 +185,17 @@ export function useGamepad(actions: PadActions) {
         (topDialog() ?? window).scrollBy(0, scroll * 18);
       }
     };
-    frame = requestAnimationFrame(poll);
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const start = () => {
+      if (frame) return;
+      held.clear();
+      resumed = true;
+      frame = requestAnimationFrame(poll);
+    };
+    start();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F11") {
@@ -202,8 +216,14 @@ export function useGamepad(actions: PadActions) {
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousemove", onMouse);
+    window.addEventListener("focus", start);
+    window.addEventListener("blur", stop);
+    window.addEventListener("gamepadconnected", start);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
+      window.removeEventListener("focus", start);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("gamepadconnected", start);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousemove", onMouse);
     };
