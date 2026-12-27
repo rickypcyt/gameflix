@@ -71,7 +71,8 @@ main.browse { padding: 88px var(--edge) 60px; }
 .meta { color: var(--muted); }
 
 .hero {
-  position: relative; height: min(74vh, 720px); min-height: 430px;
+  /* La altura sigue al ancho: si no, en ventanas medianas el banner sale muy recortado. */
+  position: relative; height: clamp(450px, 52vw, min(78vh, 760px));
   display: flex; align-items: flex-end; padding: 0 var(--edge) 90px;
   background: linear-gradient(120deg, hsl(var(--hue) 45% 24%), hsl(calc(var(--hue) + 50) 40% 10%));
 }
@@ -148,6 +149,7 @@ img.loading { opacity: 0 !important; }
 
 .card { position: relative; aspect-ratio: 2 / 3; transition: transform 0.18s ease-out; content-visibility: auto; }
 .card.wide { aspect-ratio: 16 / 9; }
+.card.wide .card-fallback { display: none; }
 .card:hover, .card:focus-within { transform: scale(1.06); z-index: 3; content-visibility: visible; }
 .card-open {
   position: absolute; inset: 0; overflow: hidden; border-radius: 10px; text-align: left; box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #ffffff14;
@@ -188,10 +190,10 @@ img.loading { opacity: 0 !important; }
 .details-body { position: relative; }
 .close { position: absolute; z-index: 2; top: 14px; right: 14px; background: #000a; }
 .details-hero {
-  --fade: var(--panel); position: relative; height: clamp(260px, 46vh, 430px); overflow: hidden; display: flex; align-items: flex-end; padding: 28px;
+  --fade: var(--panel); position: relative; aspect-ratio: 2.3; width: 100%; max-height: 52vh; min-height: 220px; overflow: hidden; display: flex; align-items: flex-end; padding: 28px;
   background: linear-gradient(120deg, hsl(var(--hue) 45% 28%), hsl(calc(var(--hue) + 50) 40% 12%));
 }
-.details-hero h1 { position: relative; z-index: 1; font-size: 40px; }
+.details-hero h1 { position: relative; z-index: 1; font-size: clamp(26px, 4vw, 40px); }
 .details-text { padding: 8px 28px 30px; display: grid; gap: 14px; line-height: 1.55; }
 .problem { color: #ff9a9b; overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -288,6 +290,18 @@ img.loading { opacity: 0 !important; }
   .brand { margin-right: auto; }
   .tabs { order: 1; flex: 0 0 100%; gap: 2px; margin-left: -8px; font-size: 14px; }
   main.browse { padding-top: 124px; }
+  /* Banner más compacto, para que asome la primera fila de juegos. */
+  .hero { padding-bottom: 74px; }
+  /* El banner empieza bajo las pestañas, que si no taparían su parte de arriba. */
+  .hero { background: var(--bg); }
+  .hero > .hero-image, .hero > .made-banner { top: 92px; height: calc(100% - 92px); }
+  .hero .made-cover { right: 4%; height: 74%; }
+  .hero-content { gap: 10px; max-width: 72%; }
+  .hero h1 { font-size: clamp(28px, 4.4vw, 46px); }
+  .description { -webkit-line-clamp: 2; }
+  .logo { max-width: min(300px, 70%); max-height: 100px; }
+  .details-hero { padding: 20px; }
+  .details-text { padding: 8px 20px 24px; }
   .notice { margin-top: 112px; }
   /* Carátula pequeña junto al título y los controles a todo el ancho. */
   .now { grid-template-columns: 84px 1fr; gap: 18px; padding-top: 120px; }
