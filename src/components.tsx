@@ -21,7 +21,7 @@ export interface Actions {
 }
 
 /** Imagen que desaparece sin dejar hueco roto si no carga. */
-function Img(props: {
+export function Img(props: {
   src: string | null;
   className: string;
   alt?: string;
@@ -48,8 +48,11 @@ function Img(props: {
   );
 }
 
+/** Lo que hace falta para dibujar un juego, esté o no en la biblioteca. */
+type Art = Pick<Game, "title" | "cover" | "hero">;
+
 /** Portada entera, con ella misma difuminada detrás: las cajas no miden todas igual. */
-export function Cover({ game, onMissing }: { game: Game; onMissing?: () => void }) {
+export function Cover({ game, onMissing }: { game: Art; onMissing?: () => void }) {
   return (
     <>
       <Img className="cover-blur" src={game.cover} />
@@ -59,7 +62,7 @@ export function Cover({ game, onMissing }: { game: Game; onMissing?: () => void 
 }
 
 /** Banner del juego. Sin él, se compone uno con la portada. */
-export function Banner({ game }: { game: Game }) {
+export function Banner({ game }: { game: Art }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (game.hero && failed !== game.hero) {
     return <Img className="hero-image" src={game.hero} onMissing={() => setFailed(game.hero)} />;

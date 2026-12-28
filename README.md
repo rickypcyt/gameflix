@@ -7,6 +7,7 @@ Launcher personal de juegos para Windows, con interfaz tipo Netflix. Reúne en u
 - Varias formas de abrir un mismo juego
 - Tiempo jugado automático
 - Carátulas y datos automáticos, guardados en local, con buscador para los que falten y editor para cambiarlos a mano
+- Lista de deseos con el precio y las ofertas de Steam
 - Se maneja entero con mando, teclado o ratón
 - Biblioteca en un JSON que se recarga al guardarlo
 

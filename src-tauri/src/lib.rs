@@ -3,6 +3,7 @@ mod launch;
 mod library;
 mod scan;
 mod state;
+mod wish;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
 use futures_util::StreamExt;
@@ -18,6 +19,7 @@ use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
+use wish::{Price, Wish};
 
 /// Se copia en la carpeta de datos para que Claude sepa gestionar la biblioteca.
 const LIBRARY_GUIDE: &str = include_str!("../library-guide.md");
@@ -46,6 +48,7 @@ struct Inner {
     banners: BTreeMap<String, PathBuf>,
     /// Datos y carátulas cambiados a mano, por juego.
     edits: BTreeMap<String, Edits>,
+    wishlist: Vec<Wish>,
     /// Juegos abiertos y su señal para forzar el cierre.
     running: BTreeMap<String, Arc<AtomicBool>>,
 }
@@ -59,6 +62,7 @@ struct Snapshot {
     emulators: Vec<EmulatorView>,
     state: State,
     banners: BTreeMap<String, PathBuf>,
+    wishlist: Vec<Wish>,
     running: HashSet<String>,
     warnings: Vec<String>,
     error: Option<String>,
@@ -118,6 +122,21 @@ impl App {
         let text = serde_json::to_string_pretty(folders).map_err(|e| e.to_string())?;
         state::write_atomic(&self.folders_path(), &text)
             .map_err(|e| format!("No se pudo guardar folders.json: {e}"))
+    }
+
+    /// Cambia la lista de deseos y la guarda.
+    fn change_wishlist(
+        &self,
+        change: impl FnOnce(&mut Vec<Wish>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut inner = self.inner.lock().unwrap();
+        let mut list = inner.wishlist.clone();
+        change(&mut list)?;
+        let text = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
+        state::write_atomic(&self.data.join("wishlist.json"), &text)
+            .map_err(|e| format!("No se pudo guardar wishlist.json: {e}"))?;
+        inner.wishlist = list;
+        Ok(())
     }
 
     fn edits_path(&self) -> PathBuf {
@@ -275,6 +294,7 @@ fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
         emulators: library::emulators(&inner.library, &app.data),
         state: inner.store.games.clone(),
         banners,
+        wishlist: inner.wishlist.clone(),
         running: inner.running.keys().cloned().collect(),
         warnings: inner.library.warnings.clone(),
         error: inner.error.clone(),
@@ -446,6 +466,44 @@ fn reset_info(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(
     changed(&handle);
     sync_art(handle);
     Ok(())
+}
+
+/// Apunta en la lista de deseos un resultado del buscador.
+#[tauri::command]
+async fn add_wish(
+    handle: AppHandle,
+    app: tauri::State<'_, App>,
+    mut candidate: Candidate,
+) -> Result<(), String> {
+    if let Some(steam_app) = candidate.steam_app {
+        candidate.meta.genres = art::steam_genres(&app.http, steam_app).await;
+    }
+    app.change_wishlist(|list| wish::add(list, candidate, state::now_ms()))?;
+    changed(&handle);
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_wish(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
+    app.change_wishlist(|list| {
+        list.retain(|w| w.id != id);
+        Ok(())
+    })?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Precios de hoy de los juegos de la lista que están en Steam.
+#[tauri::command]
+async fn wish_prices(app: tauri::State<'_, App>) -> Result<BTreeMap<u32, Price>, String> {
+    let apps: Vec<u32> =
+        app.inner.lock().unwrap().wishlist.iter().filter_map(|w| w.game.steam_app).collect();
+    wish::prices(&app.http, &apps).await
+}
+
+#[tauri::command]
+fn open_steam_page(steam_app: u32) -> Result<(), String> {
+    launch::open_steam_page(steam_app)
 }
 
 #[tauri::command]
@@ -778,6 +836,7 @@ pub fn run() {
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .unwrap_or_default();
             let edits = art::load(&data.join("edits.json"))?;
+            let wishlist = art::load(&data.join("wishlist.json"))?;
             let app = App {
                 http: art::client(),
                 syncing: AtomicBool::new(false),
@@ -792,6 +851,7 @@ pub fn run() {
                     images,
                     banners,
                     edits,
+                    wishlist,
                     running: BTreeMap::new(),
                 }),
                 data,
@@ -835,6 +895,10 @@ pub fn run() {
             add_folder,
             remove_folder,
             add_games,
+            add_wish,
+            remove_wish,
+            wish_prices,
+            open_steam_page,
             check_update,
             install_update
         ])

@@ -512,26 +512,31 @@ async fn search_steam(client: &Client, query: &str) -> Result<Vec<Candidate>, St
     if ids.is_empty() {
         return Ok(vec![]);
     }
+    let wanted = serde_json::json!({
+        "include_assets": true, "include_basic_info": true,
+        "include_release": true, "include_screenshots": true
+    });
+    let items = steam_items(client, &ids, wanted).await?;
+    Ok(items.iter().filter_map(steam_candidate).collect())
+}
+
+/// Fichas de la tienda de Steam. `wanted` dice qué partes traer.
+pub async fn steam_items(client: &Client, ids: &[Value], wanted: Value) -> Result<Vec<Value>, String> {
     let request = serde_json::json!({
         "ids": ids,
         "context": { "language": "spanish", "country_code": "ES" },
-        "data_request": {
-            "include_assets": true, "include_basic_info": true,
-            "include_release": true, "include_screenshots": true
-        }
+        "data_request": wanted
     });
-    let items = json(
+    let mut items = json(
         client,
         "https://api.steampowered.com/IStoreBrowseService/GetItems/v1",
         &[("input_json", &request.to_string())],
     )
     .await?;
-    Ok(items["response"]["store_items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(steam_candidate)
-        .collect())
+    Ok(match items["response"]["store_items"].take() {
+        Value::Array(items) => items,
+        _ => vec![],
+    })
 }
 
 fn steam_candidate(item: &Value) -> Option<Candidate> {

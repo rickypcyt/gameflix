@@ -97,6 +97,11 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
 }
 
 /// Abre un emulador sin ningún juego.
+/// Abre la página de un juego en la tienda de Steam, en el navegador.
+pub fn open_steam_page(app: u32) -> Result<(), String> {
+    shell_open(&format!("https://store.steampowered.com/app/{app}/"), &[], None, false)
+}
+
 pub fn open_emulator(lib: &Library, data: &Path, id: &str) -> Result<(), String> {
     let emu = lib.emulators.get(id).ok_or("Ese emulador ya no está en la biblioteca")?;
     let exe = resolve(data, &emu.exe);

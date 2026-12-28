@@ -6,11 +6,15 @@ import {
   installUpdate,
   onChanged,
   openEmulator,
+  openSteamPage,
   play,
+  removeWish,
   setFavorite,
   stop,
   toggleFullscreen,
+  wishPrices,
   type Game,
+  type Price,
   type Snapshot,
 } from "./api";
 import { BannerDialog, type BannerTarget } from "./BannerDialog";
@@ -20,11 +24,13 @@ import { GenrePicker } from "./GenrePicker";
 import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
 import { ScanDialog } from "./ScanDialog";
+import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
 import { focusFirst, useGamepad } from "./useGamepad";
 import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
 
-/** Pestaña que no es una plataforma. */
+/** Pestañas que no son una plataforma. */
 const EMULATORS = "#emuladores";
+const WISHLIST = "#deseos";
 
 const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null, added: null };
 const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
@@ -40,6 +46,9 @@ export default function App() {
   const [editId, setEditId] = useState<string | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [wishId, setWishId] = useState<string | null>(null);
+  const [wishing, setWishing] = useState(false);
+  const [prices, setPrices] = useState<Record<number, Price>>({});
   const [toast, setToast] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -93,6 +102,15 @@ export default function App() {
     }))
     .sort((a, b) => b.games.length - a.games.length);
   const inEmulators = platform === EMULATORS && emulatorList.length > 0;
+
+  const inWishlist = platform === WISHLIST;
+  const wishes = data?.wishlist ?? [];
+  const wishApps = wishes.flatMap((w) => w.steamApp ?? []).join();
+  // Se piden al entrar en la lista y cuando cambia. Sin conexión se ve sin precios.
+  useEffect(() => {
+    if (!inWishlist || !wishApps) return;
+    wishPrices().then(setPrices, (e) => console.warn("Precios:", e));
+  }, [inWishlist, wishApps]);
 
   const goTo = (id: string | null) => {
     setPlatform(id);
@@ -166,6 +184,8 @@ export default function App() {
       else if (editId) setEditId(null);
       else if (openId) setOpenId(null);
       else if (scanning) setScanning(false);
+      else if (wishing) setWishing(false);
+      else if (wishId) setWishId(null);
       else {
         goTo(null);
         requestAnimationFrame(focusFirst);
@@ -174,8 +194,9 @@ export default function App() {
     play: withGame((g) => actions.isRunning(g) || actions.play(g)),
     favorite: withGame(actions.toggleFavorite),
     section: (step) => {
-      const tabs = [null, ...(emulatorList.length > 0 ? [EMULATORS] : []), ...platforms];
-      goTo(tabs[(tabs.indexOf(inEmulators ? EMULATORS : current) + step + tabs.length) % tabs.length]);
+      const tabs = [null, WISHLIST, ...(emulatorList.length > 0 ? [EMULATORS] : []), ...platforms];
+      const here = inWishlist ? WISHLIST : inEmulators ? EMULATORS : current;
+      goTo(tabs[(tabs.indexOf(here) + step + tabs.length) % tabs.length]);
       requestAnimationFrame(focusFirst);
     },
     fullscreen: () => void toggleFullscreen().catch((e) => setToast(String(e))),
@@ -208,8 +229,10 @@ export default function App() {
     return words.every((w) => text.includes(w));
   });
   const browsing = current !== null || words.length > 0 || activeGenre !== "";
-  // Al buscar o filtrar desde Emuladores se muestran los juegos.
+  // Al buscar o filtrar desde estas pestañas se muestran los juegos.
   const showEmulators = inEmulators && !browsing;
+  const showWishlist = inWishlist && !browsing;
+  const openWish = wishes.find((w) => w.id === wishId);
   const openGame = games.find((g) => g.id === openId);
   const editGame = games.find((g) => g.id === editId);
   const infoGame = games.find((g) => g.id === infoId);
@@ -246,8 +269,11 @@ export default function App() {
           GAMEFLIX
         </button>
         <div className="tabs">
-          <button aria-current={!current && !inEmulators} onClick={() => goTo(null)}>
+          <button aria-current={!current && !inEmulators && !inWishlist} onClick={() => goTo(null)}>
             Inicio
+          </button>
+          <button aria-current={inWishlist} onClick={() => goTo(WISHLIST)}>
+            Lista de deseos
           </button>
           {emulatorList.length > 0 && (
             <button aria-current={inEmulators} onClick={() => goTo(EMULATORS)}>
@@ -326,7 +352,7 @@ export default function App() {
         />
       </nav>
 
-      <main className={browsing || showEmulators || !featured ? "browse" : undefined}>
+      <main className={browsing || showEmulators || showWishlist || !featured ? "browse" : undefined}>
         {data.error && (
           <p className="notice error">{data.error}. Se muestra la última versión válida.</p>
         )}
@@ -345,7 +371,15 @@ export default function App() {
           <NowPlaying key={g.id} game={g} actions={actions} />
         ))}
 
-        {!featured ? (
+        {showWishlist ? (
+          <Wishlist
+            wishes={wishes}
+            prices={prices}
+            owned={(title) => games.some((g) => sameTitle(g.title, title))}
+            onOpen={(w) => setWishId(w.id)}
+            onAdd={() => setWishing(true)}
+          />
+        ) : !featured ? (
           <div className="empty">
             <h1>Tu biblioteca está vacía</h1>
             <p>Gameflix busca en Steam, Epic, GOG y en tus carpetas de juegos y ROMs.</p>
@@ -474,6 +508,27 @@ export default function App() {
           }}
         />
       )}
+      {openWish && (
+        <WishDetails
+          key={`wish:${openWish.id}`}
+          wish={openWish}
+          price={openWish.steamApp === null ? undefined : prices[openWish.steamApp]}
+          onStore={() =>
+            void openSteamPage(openWish.steamApp!).catch((e) => setToast(String(e)))
+          }
+          onRemove={() =>
+            removeWish(openWish.id).then(
+              () => {
+                setWishId(null);
+                setToast(`${openWish.title} ya no está en tu lista`);
+              },
+              (e) => setToast(String(e)),
+            )
+          }
+          onClose={() => setWishId(null)}
+        />
+      )}
+      {wishing && <WishDialog wishes={wishes} onClose={() => setWishing(false)} />}
       {pad && (
         <footer className="hints">
           {(pad === "playstation"

@@ -52,6 +52,7 @@ export interface Candidate {
     year?: number;
     developer?: string;
     description?: string;
+    genres?: string[];
     cover?: string;
     hero?: string;
     screenshots?: string[];
@@ -66,6 +67,19 @@ export interface GameState {
   added: number | null;
 }
 
+/** Juego de la lista de deseos. */
+export interface Wish extends Candidate {
+  id: string;
+  added: number;
+}
+
+/** Precio de hoy en Steam. */
+export interface Price {
+  now: string;
+  before: string | null;
+  discount: number;
+}
+
 export interface Snapshot {
   libraryPath: string;
   platforms: Record<string, string>;
@@ -74,6 +88,7 @@ export interface Snapshot {
   state: Record<string, GameState>;
   /** Banners elegidos a mano, por juego o por `platform:<id>`. */
   banners: Record<string, string>;
+  wishlist: Wish[];
   running: string[];
   warnings: string[];
   error: string | null;
@@ -130,6 +145,11 @@ export const editInfo = (id: string, changes: Edits) => invoke<void>("edit_info"
 export const resetEdits = (id: string) => invoke<void>("reset_edits", { id });
 export const resetBanner = (key: string) => invoke<void>("reset_banner", { key });
 export const resetInfo = (id: string) => invoke<void>("reset_info", { id });
+export const addWish = (candidate: Candidate) => invoke<void>("add_wish", { candidate });
+export const removeWish = (id: string) => invoke<void>("remove_wish", { id });
+/** Por número de aplicación de Steam. */
+export const wishPrices = () => invoke<Record<number, Price>>("wish_prices");
+export const openSteamPage = (steamApp: number) => invoke<void>("open_steam_page", { steamApp });
 export const toggleFullscreen = () => invoke<void>("toggle_fullscreen");
 export const checkUpdate = () => invoke<string | null>("check_update");
 export const installUpdate = () => invoke<void>("install_update");

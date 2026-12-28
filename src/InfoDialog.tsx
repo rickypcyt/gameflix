@@ -1,24 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  chooseCover,
-  chooseInfo,
-  resetInfo,
-  searchInfo,
-  type Candidate,
-  type Game,
-  type Source,
-} from "./api";
+import { useState, type FormEvent } from "react";
+import { chooseCover, chooseInfo, resetInfo, type Game } from "./api";
 import { Modal } from "./components";
-
-const SOURCES: { id: Source; name: string }[] = [
-  { id: "steam", name: "Steam" },
-  { id: "microsoft", name: "Microsoft Store" },
-  { id: "nintendo", name: "Nintendo" },
-  { id: "libretro", name: "Libretro" },
-  { id: "wikipedia", name: "Wikipedia" },
-];
-
-type Results = Partial<Record<Source, Candidate[] | string>>;
+import { Candidates, useSearch } from "./Search";
 
 export function InfoDialog(props: {
   game: Game;
@@ -27,29 +10,10 @@ export function InfoDialog(props: {
 }) {
   const { game, onClose, onDone } = props;
   const [query, setQuery] = useState(game.title);
-  const [results, setResults] = useState<Results>({});
   const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef(0);
-
-  const search = useCallback(
-    (text: string) => {
-      const turn = ++latest.current;
-      setResults({});
-      // Cada fuente aparece en cuanto responde, sin esperar a las demás.
-      for (const { id } of SOURCES) {
-        searchInfo(id, text, game.platform)
-          .catch(String)
-          .then((found) => {
-            if (turn === latest.current) setResults((r) => ({ ...r, [id]: found }));
-          });
-      }
-    },
-    [game.platform],
-  );
-
-  useEffect(() => search(game.title), [search, game.title]);
+  const { search, found, status } = useSearch(game.platform, game.title);
 
   const save = (action: Promise<void>, message: string) => {
     setBusy(true);
@@ -68,13 +32,6 @@ export function InfoDialog(props: {
     search(query);
   };
 
-  const pending = SOURCES.filter((s) => results[s.id] === undefined);
-  const found = SOURCES.flatMap((s) => {
-    const list = results[s.id];
-    return Array.isArray(list) ? list.filter((c) => c.meta.cover) : [];
-  });
-  const failed = SOURCES.filter((s) => typeof results[s.id] === "string");
-
   return (
     <Modal label={`Buscar información de ${game.title}`} onClose={onClose}>
       <div className="info">
@@ -92,31 +49,16 @@ export function InfoDialog(props: {
         </form>
         {error && <p className="problem">{error}</p>}
         <p className="meta" role="status">
-          {pending.length > 0
-            ? `Buscando en ${pending.map((s) => s.name).join(", ")}…`
-            : found.length > 0
-              ? "Elige el juego correcto. Se guardan su carátula y sus datos."
-              : "No hay resultados. Prueba con el título en inglés o usa tu propia imagen."}
-          {failed.map((s) => ` ${s.name}: ${results[s.id]}.`)}
+          {status(
+            "Elige el juego correcto. Se guardan su carátula y sus datos.",
+            "No hay resultados. Prueba con el título en inglés o usa tu propia imagen.",
+          )}
         </p>
-        <div className="candidates">
-          {found.map((c, i) => (
-            <button
-              key={c.source + i}
-              className="candidate"
-              disabled={busy}
-              onClick={() => save(chooseInfo(game.id, c), "Carátula e información guardadas")}
-            >
-              <img src={c.meta.cover} alt="" loading="lazy" />
-              <strong>{c.title}</strong>
-              <small>
-                {[SOURCES.find((s) => s.id === c.source)?.name, c.meta.year]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </button>
-          ))}
-        </div>
+        <Candidates
+          found={found}
+          disabled={() => busy}
+          onChoose={(c) => save(chooseInfo(game.id, c), "Carátula e información guardadas")}
+        />
         <form
           onSubmit={(e) => {
             e.preventDefault();
