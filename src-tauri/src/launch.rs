@@ -2,6 +2,7 @@
 
 use crate::library::{Launch, Library, resolve};
 use std::collections::HashSet;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
@@ -96,12 +97,46 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
     }
 }
 
-/// Abre un emulador sin ningún juego.
 /// Abre la página de un juego en la tienda de Steam, en el navegador.
 pub fn open_steam_page(app: u32) -> Result<(), String> {
     shell_open(&format!("https://store.steampowered.com/app/{app}/"), &[], None, false)
 }
 
+/// Abre en el Explorador la carpeta del juego, con su exe o su ROM seleccionado.
+pub fn show_folder(data: &Path, steam: Option<&Path>, launch: &Launch) -> Result<(), String> {
+    let (folder, file) = place(data, steam, launch)?;
+    let mut explorer = std::process::Command::new("explorer.exe");
+    match file {
+        // Con las comillas solo en la ruta: es como lo entiende el Explorador.
+        Some(file) => explorer.raw_arg(format!("/select,\"{}\"", win(&file))),
+        None => explorer.raw_arg(format!("\"{}\"", win(&folder))),
+    };
+    explorer.spawn().map(drop).map_err(|e| format!("No se pudo abrir la carpeta: {e}"))
+}
+
+/// Carpeta del juego y, si existe, el archivo que se abre al jugar.
+fn place(data: &Path, steam: Option<&Path>, launch: &Launch) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let file = match launch {
+        Launch::Steam { app_id, .. } => {
+            return steam
+                .and_then(|s| crate::scan::steam_dir(s, *app_id))
+                .map(|dir| (dir, None))
+                .ok_or_else(|| "Este juego no está instalado en Steam".into());
+        }
+        // El exe es el de un launcher como Epic: el juego está en la otra carpeta.
+        Launch::Exe { track_dir: Some(dir), .. } if resolve(data, dir).is_dir() => {
+            return Ok((resolve(data, dir), None));
+        }
+        Launch::Exe { path, .. } => resolve(data, path),
+        Launch::Emulator { rom, .. } => resolve(data, rom),
+    };
+    let folder = file.parent().filter(|d| d.is_dir()).map(Path::to_owned);
+    let folder = folder.ok_or_else(|| format!("No se encuentra la carpeta de {}", file.display()))?;
+    let file = file.exists().then_some(file);
+    Ok((folder, file))
+}
+
+/// Abre un emulador sin ningún juego.
 pub fn open_emulator(lib: &Library, data: &Path, id: &str) -> Result<(), String> {
     let emu = lib.emulators.get(id).ok_or("Ese emulador ya no está en la biblioteca")?;
     let exe = resolve(data, &emu.exe);
@@ -390,6 +425,29 @@ mod tests {
         game.wait().unwrap();
         let _ = std::fs::remove_file(exe);
         let _ = std::fs::remove_dir(dir);
+    }
+
+    #[test]
+    fn finds_the_folder_of_a_game() {
+        let dir = std::env::temp_dir().join(format!("gameflix-carpeta-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Juego")).unwrap();
+        std::fs::write(dir.join("Juego/a, b.exe"), "").unwrap();
+        let exe = |path: &str, track: Option<&str>| Launch::Exe {
+            path: path.into(),
+            args: vec![],
+            cwd: None,
+            admin: false,
+            track_dir: track.map(Into::into),
+            label: None,
+        };
+        let found = |launch| place(&dir, None, &launch);
+        let game = dir.join("Juego");
+        assert_eq!(found(exe("Juego/a, b.exe", None)).unwrap(), (game.clone(), Some(dir.join("Juego/a, b.exe"))));
+        assert_eq!(found(exe("Juego/borrado.exe", None)).unwrap(), (game.clone(), None));
+        assert_eq!(found(exe("Epic.exe", Some("Juego"))).unwrap(), (game, None));
+        assert!(found(exe("Otro/a.exe", None)).is_err());
+        assert!(found(Launch::Steam { app_id: 1, label: None }).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

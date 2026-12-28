@@ -15,6 +15,7 @@ export interface Actions {
   play: (game: Game, option?: number) => void;
   stop: (game: Game) => void;
   toggleFavorite: (game: Game) => void;
+  showFolder: (game: Game) => void;
   stateOf: (game: Game) => GameState;
   isRunning: (game: Game) => boolean;
   platform: (id: string) => string;
@@ -401,9 +402,14 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
               ⚠ Sin carátula: buscar información
             </button>
           )}
-          <button className="link" onClick={() => actions.edit(game)}>
-            Editar datos, carátula y banner
-          </button>
+          <div className="links">
+            <button className="link" onClick={() => actions.edit(game)}>
+              Editar datos, carátula y banner
+            </button>
+            <button className="link" onClick={() => actions.showFolder(game)}>
+              Mostrar directorio
+            </button>
+          </div>
           {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
           <Meta game={game} actions={actions} />
           {emulators(game.launch) && (

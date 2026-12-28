@@ -123,6 +123,8 @@ export const addGames = (picks: [number, number][]) => invoke<void>("add_games",
 export const getSnapshot = () => invoke<Snapshot>("snapshot");
 export const play = (id: string, option: number) => invoke<void>("play", { id, option });
 export const stop = (id: string) => invoke<void>("stop", { id });
+export const showFolder = (id: string, option: number) =>
+  invoke<void>("show_folder", { id, option });
 export const openEmulator = (id: string) => invoke<void>("open_emulator", { id });
 export const setFavorite = (id: string, favorite: boolean) =>
   invoke<void>("set_favorite", { id, favorite });

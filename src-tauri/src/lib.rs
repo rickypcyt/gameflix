@@ -593,6 +593,16 @@ fn open_emulator(app: tauri::State<App>, id: String) -> Result<(), String> {
     launch::open_emulator(&lib, &app.data, &id)
 }
 
+#[tauri::command]
+fn show_folder(app: tauri::State<App>, id: String, option: usize) -> Result<(), String> {
+    let launch = {
+        let inner = app.inner.lock().unwrap();
+        let game = inner.library.games.iter().find(|g| g.id == id);
+        game.and_then(|g| g.launch.get(option)).cloned().ok_or("Ese juego ya no está en la biblioteca")?
+    };
+    launch::show_folder(&app.data, app.steam.as_deref(), &launch)
+}
+
 /// Fuerza el cierre de un juego, por ejemplo si se ha quedado congelado.
 #[tauri::command]
 async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
@@ -891,6 +901,7 @@ pub fn run() {
             play,
             stop,
             open_emulator,
+            show_folder,
             scan_games,
             add_folder,
             remove_folder,

@@ -214,7 +214,8 @@ img.loading { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .btn.warn { justify-self: start; background: #ffb703; color: #201600; }
-.details .link { justify-self: start; margin: 0; text-align: left; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.details .link { margin: 0; text-align: left; }
 .info { display: grid; gap: 16px; padding: 28px; }
 .info h2 { padding-right: 50px; }
 .info form { display: flex; gap: 10px; }

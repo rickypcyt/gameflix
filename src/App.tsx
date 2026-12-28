@@ -10,6 +10,7 @@ import {
   play,
   removeWish,
   setFavorite,
+  showFolder,
   stop,
   toggleFullscreen,
   wishPrices,
@@ -164,6 +165,10 @@ export default function App() {
         () => setToast(`${g.title} cerrado`),
         (e) => setToast(String(e)),
       );
+    },
+    showFolder: (g) => {
+      const usable = g.launch.findIndex((l) => !l.problem);
+      showFolder(g.id, Math.max(usable, 0)).catch((e) => setToast(String(e)));
     },
     toggleFavorite: (g) =>
       void setFavorite(g.id, !actions.stateOf(g).favorite).catch((e) => setToast(String(e))),

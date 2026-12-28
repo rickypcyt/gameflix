@@ -704,14 +704,29 @@ fn vdf<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = String> + 'a {
     })
 }
 
-fn steam_games(steam: &Path) -> Vec<Found> {
+/// Carpetas donde Steam instala juegos, puede que alguna repetida.
+fn steam_roots(steam: &Path) -> Vec<PathBuf> {
     let mut roots = vec![steam.to_owned()];
     if let Ok(text) = std::fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")) {
         roots.extend(vdf(&text, "path").map(PathBuf::from));
     }
+    roots
+}
+
+/// Carpeta de un juego de Steam instalado.
+pub fn steam_dir(steam: &Path, app: u32) -> Option<PathBuf> {
+    steam_roots(steam).into_iter().find_map(|root| {
+        let apps = root.join("steamapps");
+        let text = std::fs::read_to_string(apps.join(format!("appmanifest_{app}.acf"))).ok()?;
+        let name = vdf(&text, "installdir").next().filter(|n| !n.is_empty())?;
+        Some(apps.join("common").join(name)).filter(|dir| dir.is_dir())
+    })
+}
+
+fn steam_games(steam: &Path) -> Vec<Found> {
     let mut seen = HashSet::new();
     let mut games = vec![];
-    for root in roots {
+    for root in steam_roots(steam) {
         for entry in std::fs::read_dir(root.join("steamapps")).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if !name.starts_with("appmanifest_") {
@@ -1157,7 +1172,7 @@ mod tests {
     fn reads_steam_and_epic() {
         let t = Temp::new("tiendas");
         let app = |id: u32, name: &str, flags: u32| {
-            let text = format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"StateFlags\"\t\t\"{flags}\"\n}}");
+            let text = format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"StateFlags\"\t\t\"{flags}\"\n\t\"installdir\"\t\t\"{name}\"\n}}");
             t.file(&format!("steamapps/appmanifest_{id}.acf"), text.as_bytes());
         };
         app(105600, "Terraria", 4);
@@ -1165,6 +1180,9 @@ mod tests {
         app(7, "A medias", 2);
         let games = steam_games(&t.0);
         assert!(games.len() == 1 && games[0].title == "Terraria" && games[0].id.as_deref() == Some("steam-105600"));
+        assert_eq!(steam_dir(&t.0, 105600), None);
+        t.file("steamapps/common/Terraria/Terraria.exe", b"");
+        assert_eq!(steam_dir(&t.0, 105600), Some(t.0.join("steamapps").join("common").join("Terraria")));
 
         let mut item = json!({"AppName": "Fortnite", "MainGameAppName": "Fortnite", "DisplayName": "Fortnite",
             "CatalogNamespace": "fn", "CatalogItemId": "4fe", "InstallLocation": "C:\\F", "AppCategories": ["public", "games"]});
