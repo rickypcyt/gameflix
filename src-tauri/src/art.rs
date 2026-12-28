@@ -65,16 +65,17 @@ pub enum Source {
     Wikipedia,
 }
 
-pub fn load(path: &Path) -> std::io::Result<Metas> {
+/// Lee un JSON de la app. Si está dañado lo aparta, para no pisarlo al guardar.
+pub fn load<T: Default + serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<T> {
     match std::fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str(&text) {
-            Ok(metas) => Ok(metas),
+            Ok(value) => Ok(value),
             Err(_) => {
                 std::fs::rename(path, path.with_extension(format!("dañado-{}.json", now_ms())))?;
-                Ok(Metas::default())
+                Ok(T::default())
             }
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Metas::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e),
     }
 }

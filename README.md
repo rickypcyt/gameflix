@@ -5,7 +5,7 @@ Launcher personal de juegos para Windows, con interfaz tipo Netflix. Reúne en u
 - Una fila por plataforma, buscador, géneros y favoritos
 - Varias formas de abrir un mismo juego
 - Tiempo jugado automático
-- Carátulas y datos automáticos, guardados en local, con buscador para los que falten
+- Carátulas y datos automáticos, guardados en local, con buscador para los que falten y editor para cambiarlos a mano
 - Se maneja entero con mando, teclado o ratón
 - Biblioteca en un JSON que se recarga al guardarlo
 

@@ -368,3 +368,17 @@ img.loading { opacity: 0 !important; }
   .now-cover { grid-row: auto; }
   .now .pad-map { grid-column: 1 / -1; }
 }
+
+.edit { display: grid; grid-template-columns: 140px 1fr; gap: 16px; padding: 28px 28px 0; }
+.edit h2 { grid-column: 1 / -1; padding-right: 50px; }
+.edit .wide, .edit-images, .edit-save { grid-column: 1 / -1; }
+.edit label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 14px; }
+.edit input, .edit textarea {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 16px;
+}
+.edit textarea { resize: vertical; line-height: 1.45; }
+.edit-images { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
+.edit-images .buttons { grid-column: 1 / -1; }
+.edit-cover, .edit-banner { position: relative; height: 180px; overflow: hidden; border-radius: 8px; background: var(--bg); }
+.edit-save { position: sticky; bottom: 0; margin: 0 -28px; padding: 14px 28px; background: var(--panel); }

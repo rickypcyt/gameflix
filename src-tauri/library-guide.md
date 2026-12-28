@@ -6,6 +6,7 @@ Esta carpeta contiene la biblioteca del launcher Gameflix.
 - `covers/`: imágenes propias.
 - `state.json`: favoritos, tiempo jugado y cuándo se añadió cada juego. Solo lo escribe la app: **no lo edites**.
 - `metadata.json` e `images/`: carátulas y datos que la app encuentra o que el usuario elige en su buscador. Solo los escribe la app: **no los edites**.
+- `edits.json`: títulos, datos y carátulas que el usuario ha cambiado a mano; mandan sobre `library.json`. Solo lo escribe la app: **no lo edites**.
 - `banners.json`: banners elegidos a mano para juegos y consolas. Solo lo escribe la app: **no lo edites**.
 - `library.last-good.json`: última versión válida, la escribe la app. Sirve para recuperar una edición fallida.
 

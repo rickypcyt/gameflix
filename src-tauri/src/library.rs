@@ -186,8 +186,74 @@ pub struct GameView {
     pub screenshots: Vec<String>,
     pub launch: Vec<LaunchView>,
     pub controls: Vec<(String, String)>,
-    /// Los datos se eligieron a mano en el buscador.
+    /// Los datos o la carátula se eligieron a mano en el buscador.
     pub custom_info: bool,
+    /// Tiene textos escritos a mano.
+    pub edited: bool,
+}
+
+/// Lo que el usuario cambia a mano en la ficha. Manda sobre todo lo demás.
+/// Un texto vacío, o un año 0, es «sin dato»; `None` es «como estaba».
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Edits {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub developer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<PathBuf>,
+}
+
+impl Edits {
+    /// Añade los cambios nuevos y olvida los que dejan el dato como en `original`.
+    pub fn update(&mut self, new: Edits, original: &GameView) {
+        fn set<T: PartialEq>(slot: &mut Option<T>, new: Option<T>, original: T) {
+            if let Some(new) = new {
+                *slot = (new != original).then_some(new);
+            }
+        }
+        let trim = |text: Option<String>| text.map(|t| t.trim().to_owned());
+        // Un juego sin título no se podría encontrar: vacío es volver al original.
+        let title = trim(new.title).map(|t| if t.is_empty() { original.title.clone() } else { t });
+        set(&mut self.title, title, original.title.clone());
+        set(&mut self.year, new.year, original.year.unwrap_or_default());
+        let text = |t: &Option<String>| t.clone().unwrap_or_default();
+        set(&mut self.developer, trim(new.developer), text(&original.developer));
+        set(&mut self.description, trim(new.description), text(&original.description));
+        set(&mut self.genres, new.genres, original.genres.clone());
+    }
+
+    pub fn apply(&self, game: &mut GameView) {
+        let shown = |text: &String| (!text.is_empty()).then(|| text.clone());
+        if let Some(title) = &self.title {
+            game.title = title.clone();
+        }
+        if let Some(year) = self.year {
+            game.year = (year > 0).then_some(year);
+        }
+        if let Some(developer) = &self.developer {
+            game.developer = shown(developer);
+        }
+        if let Some(description) = &self.description {
+            game.description = shown(description);
+        }
+        if let Some(genres) = &self.genres {
+            game.genres = genres.clone();
+        }
+        // Si alguien borró el archivo, vuelve a verse la original.
+        if let Some(cover) = self.cover.as_ref().filter(|path| path.is_file()) {
+            game.cover = Some(cover.to_string_lossy().into_owned());
+            game.custom_info = true;
+        }
+        game.edited = Edits { cover: None, ..self.clone() } != Edits::default();
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -323,6 +389,7 @@ pub fn view(
                 launch: g.launch.iter().map(|l| launch_view(lib, data, l)).collect(),
                 controls: controls(lib, g),
                 custom_info: meta.manual,
+                edited: false,
             }
         })
         .collect()
@@ -420,6 +487,40 @@ mod tests {
         let chosen = show(true);
         assert_eq!(chosen.cover.as_deref(), Some("https://x/found.png"));
         assert_eq!(chosen.year, Some(2020));
+    }
+
+    #[test]
+    fn edits_win_and_only_keep_what_differs() {
+        let lib = parse(
+            r#"{"games":[{"id":"a","title":"A","platform":"pc","year":2000,"developer":"Dev",
+            "launch":{"type":"exe","path":"a.exe"}}]}"#,
+        )
+        .unwrap();
+        let game = || view(&lib, Path::new("."), None, &Metas::new(), &|_, _, _| None).remove(0);
+        let mut edits = Edits::default();
+        let change = Edits {
+            title: Some(" Mi juego ".into()),
+            year: Some(2000),
+            developer: Some(String::new()),
+            genres: Some(vec!["Acción".into()]),
+            ..Default::default()
+        };
+        edits.update(change, &game());
+        assert_eq!(edits.year, None, "igual que el original: no se guarda");
+        let mut shown = game();
+        edits.apply(&mut shown);
+        assert_eq!((shown.title.as_str(), shown.year), ("Mi juego", Some(2000)));
+        assert!(shown.developer.is_none() && shown.genres == ["Acción"] && shown.edited);
+
+        // Volver a escribir lo original, o borrar el título, deshace el cambio.
+        let undo = Edits {
+            title: Some(String::new()),
+            developer: Some("Dev".into()),
+            genres: Some(vec![]),
+            ..Default::default()
+        };
+        edits.update(undo, &game());
+        assert_eq!(edits, Edits::default());
     }
 
     #[test]

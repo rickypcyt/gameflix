@@ -7,6 +7,7 @@ import { emulatorName, emulators, hue, playTime } from "./format";
 export interface Actions {
   open: (game: Game) => void;
   findInfo: (game: Game) => void;
+  edit: (game: Game) => void;
   changeBanner: (game: Game) => void;
   changePanel: (platform: string) => void;
   /** Imagen elegida para el panel de una plataforma. */
@@ -48,7 +49,7 @@ function Img(props: {
 }
 
 /** Portada entera, con ella misma difuminada detrás: las cajas no miden todas igual. */
-function Cover({ game, onMissing }: { game: Game; onMissing?: () => void }) {
+export function Cover({ game, onMissing }: { game: Game; onMissing?: () => void }) {
   return (
     <>
       <Img className="cover-blur" src={game.cover} />
@@ -58,7 +59,7 @@ function Cover({ game, onMissing }: { game: Game; onMissing?: () => void }) {
 }
 
 /** Banner del juego. Sin él, se compone uno con la portada. */
-function Banner({ game }: { game: Game }) {
+export function Banner({ game }: { game: Game }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (game.hero && failed !== game.hero) {
     return <Img className="hero-image" src={game.hero} onMissing={() => setFailed(game.hero)} />;
@@ -395,11 +396,13 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
             )}
             <FavoriteButton game={game} actions={actions} />
           </div>
-          <button className={game.cover ? "link" : "btn warn"} onClick={() => actions.findInfo(game)}>
-            {game.cover ? "Cambiar carátula o información" : "⚠ Sin carátula: buscar información"}
-          </button>
-          <button className="link" onClick={() => actions.changeBanner(game)}>
-            Cambiar banner
+          {!game.cover && (
+            <button className="btn warn" onClick={() => actions.findInfo(game)}>
+              ⚠ Sin carátula: buscar información
+            </button>
+          )}
+          <button className="link" onClick={() => actions.edit(game)}>
+            Editar datos, carátula y banner
           </button>
           {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
           <Meta game={game} actions={actions} />

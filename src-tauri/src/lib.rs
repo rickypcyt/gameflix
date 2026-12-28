@@ -5,7 +5,7 @@ mod state;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
 use futures_util::StreamExt;
-use library::{EmulatorView, GameView, Library};
+use library::{Edits, EmulatorView, GameView, Library};
 use serde::Serialize;
 use state::{State, Store};
 use std::cell::RefCell;
@@ -40,6 +40,8 @@ struct Inner {
     images: Images,
     /// Banners elegidos a mano, por juego o por `platform:<id>`. Son archivos de `images`.
     banners: BTreeMap<String, PathBuf>,
+    /// Datos y carátulas cambiados a mano, por juego.
+    edits: BTreeMap<String, Edits>,
     /// Juegos abiertos y su señal para forzar el cierre.
     running: BTreeMap<String, Arc<AtomicBool>>,
 }
@@ -96,7 +98,48 @@ impl App {
         Ok(())
     }
 
+    fn edits_path(&self) -> PathBuf {
+        self.data.join("edits.json")
+    }
+
+    /// Cambia lo editado de un juego. `change` recibe lo que hay y la ficha sin editar.
+    fn edit(&self, id: &str, change: impl FnOnce(&mut Edits, &GameView)) -> Result<(), String> {
+        let mut inner = self.inner.lock().unwrap();
+        let games = self.original_view(&inner);
+        let original = games.iter().find(|g| g.id == id).ok_or("Ese juego ya no está")?;
+        let mut all = inner.edits.clone();
+        let mut edits = all.remove(id).unwrap_or_default();
+        let old = edits.cover.clone();
+        change(&mut edits, original);
+        let cover = edits.cover.clone();
+        if edits != Edits::default() {
+            all.insert(id.to_owned(), edits);
+        }
+        let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+        state::write_atomic(&self.edits_path(), &text)
+            .map_err(|e| format!("No se pudo guardar edits.json: {e}"))?;
+        inner.edits = all;
+        if let Some(old) = old
+            && Some(&old) != cover.as_ref()
+            && old.starts_with(inner.images.dir())
+        {
+            let _ = std::fs::remove_file(old);
+        }
+        Ok(())
+    }
+
     fn view(&self, inner: &Inner) -> Vec<GameView> {
+        let mut games = self.original_view(inner);
+        for game in &mut games {
+            if let Some(edits) = inner.edits.get(&game.id) {
+                edits.apply(game);
+            }
+        }
+        games
+    }
+
+    /// Los juegos sin lo que el usuario ha cambiado a mano.
+    fn original_view(&self, inner: &Inner) -> Vec<GameView> {
         library::view(
             &inner.library,
             &self.data,
@@ -241,6 +284,8 @@ async fn choose_info(
     }
     meta.manual = true;
     app.set_meta(&id, Some(meta))?;
+    // Se acaba de elegir otra carátula: la propia ya no manda.
+    app.edit(&id, |edits, _| edits.cover = None)?;
     changed(&handle);
     sync_art(handle);
     Ok(())
@@ -254,26 +299,74 @@ async fn choose_cover(
     id: String,
     image: String,
 ) -> Result<(), String> {
-    let image = image.trim().trim_matches('"').to_owned();
-    let cover = if image.starts_with("https://") {
-        let path = app.inner.lock().unwrap().images.path(&id, "cover", &image);
-        match art::download(&app.http, &image, &path).await {
-            Download::Saved => image,
-            Download::Missing => return Err("Esa dirección no lleva a una imagen".into()),
-            Download::Failed => return Err("No se pudo descargar la imagen".into()),
-        }
-    } else {
-        let bytes = std::fs::read(&image).map_err(|_| "No se encuentra ese archivo")?;
-        // Se copia: así no se pierde si luego mueves o borras el original.
-        let dir = app.inner.lock().unwrap().images.game_dir(&id);
-        art::store(&dir, "propia", &bytes)?.to_string_lossy().into_owned()
-    };
-    let mut meta = app.inner.lock().unwrap().metas.get(&id).cloned().unwrap_or_default();
-    meta.manual = true;
-    meta.cover = Some(cover);
-    app.set_meta(&id, Some(meta))?;
+    let cover = own_image(&app, &id, "propia", &image).await?;
+    app.edit(&id, |edits, _| edits.cover = Some(cover))?;
     changed(&handle);
     Ok(())
+}
+
+/// Usa como carátula un archivo elegido en la ventana.
+#[tauri::command]
+fn choose_cover_file(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    request: tauri::ipc::Request,
+) -> Result<(), String> {
+    let (id, bytes) = sent_image(&request)?;
+    let dir = app.inner.lock().unwrap().images.game_dir(&id);
+    let cover = art::store(&dir, "propia", bytes)?;
+    app.edit(&id, |edits, _| edits.cover = Some(cover))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Guarda los textos cambiados en la ficha. Lo que no viene se queda como estaba.
+#[tauri::command]
+fn edit_info(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    id: String,
+    changes: Edits,
+) -> Result<(), String> {
+    app.edit(&id, |edits, original| edits.update(changes, original))?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Olvida los textos escritos a mano. La carátula propia se queda.
+#[tauri::command]
+fn reset_edits(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
+    app.edit(&id, |edits, _| *edits = Edits { cover: edits.cover.take(), ..Default::default() })?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Copia en la carpeta del juego una imagen de internet o del PC, para no
+/// perderla si luego cambia, se mueve o se borra la original.
+async fn own_image(app: &App, key: &str, slot: &str, image: &str) -> Result<PathBuf, String> {
+    let image = image.trim().trim_matches('"');
+    if image.starts_with("https://") {
+        let path = app.inner.lock().unwrap().images.path(key, slot, image);
+        match art::download(&app.http, image, &path).await {
+            Download::Saved => Ok(path),
+            Download::Missing => Err("Esa dirección no lleva a una imagen".into()),
+            Download::Failed => Err("No se pudo descargar la imagen".into()),
+        }
+    } else {
+        let bytes = std::fs::read(image).map_err(|_| "No se encuentra esa imagen")?;
+        let dir = app.inner.lock().unwrap().images.game_dir(key);
+        art::store(&dir, slot, &bytes)
+    }
+}
+
+/// De un archivo elegido en la ventana llegan sus bytes, no su ruta.
+fn sent_image<'a>(request: &'a tauri::ipc::Request) -> Result<(String, &'a [u8]), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No se recibió la imagen".into());
+    };
+    let key = request.headers().get("key").and_then(|k| k.to_str().ok()).unwrap_or_default();
+    let key = percent_decode(key).ok_or("Falta saber de quién es la imagen")?;
+    Ok((key, bytes))
 }
 
 /// Usa como banner una dirección https o una imagen que ya está en el PC.
@@ -284,36 +377,20 @@ async fn choose_banner(
     key: String,
     image: String,
 ) -> Result<(), String> {
-    let image = image.trim().trim_matches('"');
-    let dir = app.inner.lock().unwrap().images.game_dir(&key);
-    let path = if image.starts_with("https://") {
-        let path = app.inner.lock().unwrap().images.path(&key, "banner", image);
-        match art::download(&app.http, image, &path).await {
-            Download::Saved => path,
-            Download::Missing => return Err("Esa dirección no lleva a una imagen".into()),
-            Download::Failed => return Err("No se pudo descargar la imagen".into()),
-        }
-    } else {
-        let bytes = std::fs::read(image).map_err(|_| "No se encuentra esa imagen")?;
-        art::store(&dir, "banner", &bytes)?
-    };
+    let path = own_image(&app, &key, "banner", &image).await?;
     app.set_banner(&key, Some(path))?;
     changed(&handle);
     Ok(())
 }
 
-/// Usa como banner un archivo elegido en la ventana: llegan sus bytes, no su ruta.
+/// Usa como banner un archivo elegido en la ventana.
 #[tauri::command]
 fn choose_banner_file(
     handle: AppHandle,
     app: tauri::State<App>,
     request: tauri::ipc::Request,
 ) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("No se recibió la imagen".into());
-    };
-    let key = request.headers().get("key").and_then(|k| k.to_str().ok()).unwrap_or_default();
-    let key = percent_decode(key).ok_or("Falta saber de quién es el banner")?;
+    let (key, bytes) = sent_image(&request)?;
     let dir = app.inner.lock().unwrap().images.game_dir(&key);
     let path = art::store(&dir, "banner", bytes)?;
     app.set_banner(&key, Some(path))?;
@@ -343,6 +420,7 @@ fn reset_banner(handle: AppHandle, app: tauri::State<App>, key: String) -> Resul
 #[tauri::command]
 fn reset_info(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
     app.set_meta(&id, None)?;
+    app.edit(&id, |edits, _| edits.cover = None)?;
     changed(&handle);
     sync_art(handle);
     Ok(())
@@ -620,6 +698,7 @@ pub fn run() {
                 .ok()
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .unwrap_or_default();
+            let edits = art::load(&data.join("edits.json"))?;
             let app = App {
                 http: art::client(),
                 syncing: AtomicBool::new(false),
@@ -632,6 +711,7 @@ pub fn run() {
                     metas,
                     images,
                     banners,
+                    edits,
                     running: BTreeMap::new(),
                 }),
                 data,
@@ -659,6 +739,9 @@ pub fn run() {
             search_info,
             choose_info,
             choose_cover,
+            choose_cover_file,
+            edit_info,
+            reset_edits,
             choose_banner,
             choose_banner_file,
             reset_banner,

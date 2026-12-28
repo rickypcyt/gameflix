@@ -17,6 +17,7 @@ import { BannerDialog, type BannerTarget } from "./BannerDialog";
 import { Card, Details, EmulatorCard, Hero, NowPlaying, PanelButton, Row, type Actions } from "./components";
 import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
 import { GenrePicker } from "./GenrePicker";
+import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
 import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
@@ -35,6 +36,7 @@ export default function App() {
   const [genresOpen, setGenresOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [infoId, setInfoId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
@@ -99,6 +101,10 @@ export default function App() {
 
   const actions: Actions = {
     open: (g) => setOpenId(g.id),
+    edit: (g) => {
+      setOpenId(null);
+      setEditId(g.id);
+    },
     findInfo: (g) => {
       setOpenId(null);
       setInfoId(g.id);
@@ -155,6 +161,7 @@ export default function App() {
       if (genresOpen) setGenresOpen(false);
       else if (infoId) setInfoId(null);
       else if (banner) setBanner(null);
+      else if (editId) setEditId(null);
       else if (openId) setOpenId(null);
       else {
         goTo(null);
@@ -201,6 +208,7 @@ export default function App() {
   // Al buscar o filtrar desde Emuladores se muestran los juegos.
   const showEmulators = inEmulators && !browsing;
   const openGame = games.find((g) => g.id === openId);
+  const editGame = games.find((g) => g.id === editId);
   const infoGame = games.find((g) => g.id === infoId);
 
   const lookForUpdate = async () => {
@@ -397,6 +405,19 @@ export default function App() {
           game={openGame}
           actions={actions}
           onClose={() => setOpenId(null)}
+        />
+      )}
+      {/* Antes que los buscadores: se abren encima de este. */}
+      {editGame && (
+        <EditDialog
+          key={editGame.id}
+          game={editGame}
+          actions={actions}
+          onClose={() => setEditId(null)}
+          onDone={(message) => {
+            setEditId(null);
+            setToast(message);
+          }}
         />
       )}
       {infoGame && (

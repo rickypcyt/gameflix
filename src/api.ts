@@ -24,6 +24,17 @@ export interface Game {
   /** Parejas de tecla y acción. */
   controls: [string, string][];
   customInfo: boolean;
+  /** Tiene textos escritos a mano. */
+  edited: boolean;
+}
+
+/** Solo lo que cambia. Vacío, o año 0, es «sin dato». */
+export interface Edits {
+  title?: string;
+  year?: number;
+  developer?: string;
+  description?: string;
+  genres?: string[];
 }
 
 export interface Emulator {
@@ -82,10 +93,15 @@ export const chooseCover = (id: string, image: string) =>
   invoke<void>("choose_cover", { id, image });
 export const chooseBanner = (key: string, image: string) =>
   invoke<void>("choose_banner", { key, image });
-export const chooseBannerFile = async (key: string, file: File) =>
-  invoke<void>("choose_banner_file", new Uint8Array(await file.arrayBuffer()), {
+const sendImage = async (command: string, key: string, file: File) =>
+  invoke<void>(command, new Uint8Array(await file.arrayBuffer()), {
     headers: { key: encodeURIComponent(key) },
   });
+export const chooseCoverFile = (id: string, file: File) => sendImage("choose_cover_file", id, file);
+export const chooseBannerFile = (key: string, file: File) =>
+  sendImage("choose_banner_file", key, file);
+export const editInfo = (id: string, changes: Edits) => invoke<void>("edit_info", { id, changes });
+export const resetEdits = (id: string) => invoke<void>("reset_edits", { id });
 export const resetBanner = (key: string) => invoke<void>("reset_banner", { key });
 export const resetInfo = (id: string) => invoke<void>("reset_info", { id });
 export const toggleFullscreen = () => invoke<void>("toggle_fullscreen");
