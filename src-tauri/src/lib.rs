@@ -237,27 +237,39 @@ fn data_dir(handle: &AppHandle) -> tauri::Result<PathBuf> {
     }
 }
 
+const API: &str = "https://api.github.com/repos/rickypcyt/gameflix";
+
+#[derive(Serialize)]
+struct NewVersion {
+    version: Option<String>,
+    /// Se está compilando otra: ofrecer ya la de ahora obligaría a actualizar dos veces.
+    preparing: bool,
+}
+
 /// Versión nueva disponible, si la hay.
 #[tauri::command]
-async fn check_update(handle: AppHandle) -> Result<Option<String>, String> {
-    Ok(find_update(&handle).await?.map(|u| u.version))
+async fn check_update(handle: AppHandle) -> Result<NewVersion, String> {
+    let version = find_update(&handle).await?.map(|u| u.version);
+    let runs = github(&handle, "actions/workflows/release.yml/runs?branch=main&per_page=1").await;
+    Ok(NewVersion { version, preparing: runs.is_some_and(|r| is_building(&r)) })
+}
+
+fn is_building(runs: &serde_json::Value) -> bool {
+    runs["workflow_runs"][0]["status"].as_str().is_some_and(|status| status != "completed")
+}
+
+async fn github(handle: &AppHandle, path: &str) -> Option<serde_json::Value> {
+    let http = handle.state::<App>().http.clone();
+    http.get(format!("{API}/{path}")).send().await.ok()?.error_for_status().ok()?.json().await.ok()
 }
 
 /// GitHub tarda varios minutos en apuntar `releases/latest/download` a una
 /// versión nueva. Su API responde al momento; si falla, se usa ese enlace.
 async fn find_update(handle: &AppHandle) -> Result<Option<Update>, String> {
-    const REPO: &str = "rickypcyt/gameflix";
-    let http = handle.state::<App>().http.clone();
-    let tag = async {
-        let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-        let release: serde_json::Value =
-            http.get(url).send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
-        release["tag_name"].as_str().map(str::to_owned)
-    }
-    .await;
+    let release = github(handle, "releases/latest").await;
     let mut builder = handle.updater_builder();
-    if let Some(tag) = tag {
-        let url = format!("https://github.com/{REPO}/releases/download/{tag}/latest.json");
+    if let Some(tag) = release.as_ref().and_then(|r| r["tag_name"].as_str()) {
+        let url = format!("https://github.com/rickypcyt/gameflix/releases/download/{tag}/latest.json");
         let url = url.parse().map_err(|_| "Versión no válida".to_owned())?;
         builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
@@ -268,11 +280,17 @@ async fn find_update(handle: &AppHandle) -> Result<Option<Update>, String> {
 /// Descarga, comprueba la firma e instala. El instalador reabre la app.
 #[tauri::command]
 async fn install_update(handle: AppHandle) -> Result<(), String> {
-    let update = find_update(&handle).await?.ok_or("Ya tienes la última versión")?;
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| format!("No se pudo actualizar: {e}"))?;
+    let failed = |e| format!("No se pudo actualizar: {e}");
+    let mut update = find_update(&handle).await?.ok_or("Ya tienes la última versión")?;
+    let mut file = update.download(|_, _| {}, || {}).await.map_err(failed)?;
+    // Puede haber salido otra durante la descarga. Si no se puede saber, vale la que hay.
+    if let Ok(Some(newer)) = find_update(&handle).await
+        && newer.version != update.version
+        && let Ok(newer_file) = newer.download(|_, _| {}, || {}).await
+    {
+        (update, file) = (newer, newer_file);
+    }
+    update.install(file).map_err(failed)?;
     handle.restart()
 }
 

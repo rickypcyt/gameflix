@@ -33,6 +33,7 @@ import { emulatorName, platformName, searchable, sortPlatforms } from "./format"
 const EMULATORS = "#emuladores";
 const WISHLIST = "#deseos";
 
+const MINUTE = 60_000;
 const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null, added: null };
 const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
 
@@ -66,9 +67,34 @@ export default function App() {
     return () => void unlisten.then((stop) => stop());
   }, [refresh]);
 
+  // Al abrir, cada media hora y al volver a la ventana.
   useEffect(() => {
-    // Sin conexión no hay aviso: no poder comprobarlo no impide jugar.
-    checkUpdate().then(setUpdate, (e) => console.warn("Actualizaciones:", e));
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async () => {
+      clearTimeout(timer);
+      last = Date.now();
+      let wait = 30 * MINUTE;
+      try {
+        const { version, preparing } = await checkUpdate();
+        setUpdate(preparing ? null : version);
+        if (preparing) wait = 3 * MINUTE;
+      } catch (e) {
+        // Sin conexión no hay aviso: no poder comprobarlo no impide jugar.
+        console.warn("Actualizaciones:", e);
+      }
+      clearTimeout(timer);
+      timer = setTimeout(look, wait);
+    };
+    const onFocus = () => {
+      if (Date.now() - last > 10 * MINUTE) void look();
+    };
+    void look();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -245,12 +271,14 @@ export default function App() {
   const lookForUpdate = async () => {
     setChecking(true);
     try {
-      const found = await checkUpdate();
-      setUpdate(found);
+      const { version, preparing } = await checkUpdate();
+      setUpdate(preparing ? null : version);
       setToast(
-        found
-          ? `Hay una versión nueva: ${found}`
-          : `Ya tienes la última versión (${await getVersion()})`,
+        preparing
+          ? "Se está preparando una versión nueva: estará en unos minutos"
+          : version
+            ? `Hay una versión nueva: ${version}`
+            : `Ya tienes la última versión (${await getVersion()})`,
       );
     } catch (e) {
       setToast(`No se pudo buscar actualizaciones: ${e}`);

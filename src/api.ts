@@ -154,7 +154,9 @@ export const removeWish = (id: string) => invoke<void>("remove_wish", { id });
 export const wishPrices = () => invoke<Record<number, Price>>("wish_prices");
 export const openSteamPage = (steamApp: number) => invoke<void>("open_steam_page", { steamApp });
 export const toggleFullscreen = () => invoke<void>("toggle_fullscreen");
-export const checkUpdate = () => invoke<string | null>("check_update");
+/** `preparing`: se está compilando otra, así que conviene esperar a que salga. */
+export const checkUpdate = () =>
+  invoke<{ version: string | null; preparing: boolean }>("check_update");
 export const installUpdate = () => invoke<void>("install_update");
 export const onChanged = (callback: () => void) => listen("changed", callback);
 
