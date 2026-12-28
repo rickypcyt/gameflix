@@ -12,9 +12,9 @@ Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, en un lanzador para 
 
 [**Descargar para Windows**](https://github.com/rickypcyt/gameflix/releases/latest)
 
-<img src="docs/img/app-inicio.webp" alt="Pantalla de inicio de Gameflix, con un juego destacado y la fila Seguir jugando">
+<img src="docs/img/inicio.webp" alt="Inicio del demo web de Gameflix, con la presentación y la fila Seguir jugando">
 
-<sub>Los juegos de las capturas son inventados.</sub>
+<sub>Capturas del demo web. Las carátulas pertenecen a sus dueños.</sub>
 
 </div>
 
@@ -29,11 +29,14 @@ Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, en un lanzador para 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/app-jugando.webp" alt="Panel Jugando ahora, con el tiempo de la partida y los controles"><br><sub>Jugando ahora</sub></td>
-<td width="50%"><img src="docs/img/app-ficha.webp" alt="Ficha de un juego"><br><sub>Ficha de un juego</sub></td>
+<td width="50%"><img src="docs/img/jugando.webp" alt="Panel Jugando ahora, con el tiempo de la partida y los controles"><br><sub>Jugando ahora</sub></td>
+<td width="50%"><img src="docs/img/ficha.webp" alt="Ficha de un juego"><br><sub>Ficha de un juego</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/img/app-consolas.webp" alt="Paneles de cada plataforma con sus colores"><br><sub>Un panel por plataforma</sub></td>
+<td colspan="2"><img src="docs/img/consolas.webp" alt="Paneles de cada plataforma con sus colores"><br><sub>Un panel por plataforma</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/img/deseos.webp" alt="Lista de deseos con precios y descuentos"><br><sub>Lista de deseos con las ofertas del momento</sub></td>
 </tr>
 </table>
 
@@ -102,7 +105,10 @@ npm run tauri dev
 |---|---|
 | `src/` | Interfaz |
 | `src-tauri/src/` | Búsqueda, lanzamiento, carátulas y datos |
-| `docs/` | Página web |
+| `web/` | Página web: la misma interfaz, con datos de ejemplo |
+| `docs/` | Página web compilada |
+
+Para la página web, `npm run web` la abre en `localhost:1533` y `npm run web:build` la compila.
 
 Pruebas: `cd src-tauri` y `cargo test --release --lib --features tauri/custom-protocol`.
 

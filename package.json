@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "web": "vite --config web/vite.config.ts --port 1533",
+    "web:build": "tsc && vite build --config web/vite.config.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },

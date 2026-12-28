@@ -20,7 +20,7 @@ const STICK = 0.55;
 const topDialog = () => [...document.querySelectorAll<HTMLElement>("dialog[open]")].pop();
 
 function targets(root: ParentNode) {
-  const selector = "button:not(:disabled):not([tabindex='-1']), input, textarea, summary";
+  const selector = "button:not(:disabled):not([tabindex='-1']), input, textarea, summary, a[href]";
   return [...root.querySelectorAll<HTMLElement>(selector)].filter(
     (e) => !e.matches(".arrow, .card-warning, .row .link") && e.getClientRects().length > 0,
   );

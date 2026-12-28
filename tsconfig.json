@@ -20,6 +20,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"],
+  "include": ["src", "web/*.tsx", "web/motor.ts", "web/juegos.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

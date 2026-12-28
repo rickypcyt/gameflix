@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   checkUpdate,
@@ -37,7 +37,16 @@ const MINUTE = 60_000;
 const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null, added: null };
 const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
 
-export default function App() {
+/** Lo que cambia en la página web, que es esta misma interfaz con datos de ejemplo. */
+interface Site {
+  /** En lugar del juego destacado. */
+  intro: ReactNode;
+  /** Al final del inicio. */
+  about: ReactNode;
+  download: string;
+}
+
+export default function App({ site }: { site?: Site }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [platform, setPlatform] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -335,7 +344,11 @@ export default function App() {
             />
           </svg>
         </button>
-        {update ? (
+        {site ? (
+          <a className="update" href={site.download}>
+            Descargar
+          </a>
+        ) : update ? (
           <button className="update" disabled={updating} onClick={runUpdate}>
             {updating ? "Actualizando…" : `Actualizar a ${update}`}
           </button>
@@ -464,7 +477,7 @@ export default function App() {
           </>
         ) : (
           <>
-            {playing.length === 0 && <Hero game={featured} actions={actions} />}
+            {playing.length === 0 && (site?.intro ?? <Hero game={featured} actions={actions} />)}
             {recent.length > 0 && (
               <Row title="Seguir jugando" games={recent.slice(0, 12)} actions={actions} wide />
             )}
@@ -482,6 +495,7 @@ export default function App() {
                 />
               ))}
             </div>
+            {site?.about}
           </>
         )}
       </main>
