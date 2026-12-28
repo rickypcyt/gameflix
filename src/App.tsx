@@ -401,16 +401,17 @@ export default function App() {
 
       {openGame && (
         <Details
-          key={openGame.id}
+          key={`details:${openGame.id}`}
           game={openGame}
           actions={actions}
           onClose={() => setOpenId(null)}
         />
       )}
-      {/* Antes que los buscadores: se abren encima de este. */}
+      {/* Antes que los buscadores: se abren encima de este. Cada ventana lleva su prefijo
+          en la clave: si dos la comparten, React no quita la de arriba al cerrarla. */}
       {editGame && (
         <EditDialog
-          key={editGame.id}
+          key={`edit:${editGame.id}`}
           game={editGame}
           actions={actions}
           onClose={() => setEditId(null)}
@@ -422,7 +423,7 @@ export default function App() {
       )}
       {infoGame && (
         <InfoDialog
-          key={infoGame.id}
+          key={`info:${infoGame.id}`}
           game={infoGame}
           onClose={() => setInfoId(null)}
           onDone={(message) => {
@@ -433,7 +434,7 @@ export default function App() {
       )}
       {banner && (
         <BannerDialog
-          key={banner.key}
+          key={`banner:${banner.key}`}
           target={banner}
           custom={banner.key in data.banners}
           onClose={() => setBanner(null)}
