@@ -89,7 +89,8 @@ export interface Snapshot {
   /** Banners elegidos a mano, por juego o por `platform:<id>`. */
   banners: Record<string, string>;
   wishlist: Wish[];
-  running: string[];
+  /** Juegos abiertos y cuándo empezaron. */
+  running: Record<string, number>;
   warnings: string[];
   error: string | null;
 }

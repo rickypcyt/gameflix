@@ -1,8 +1,8 @@
 import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
-import { emulatorName, emulators, hue, playTime } from "./format";
+import { clock, emulatorName, emulators, hue, playTime } from "./format";
 
 export interface Actions {
   open: (game: Game) => void;
@@ -90,18 +90,41 @@ function PlayButton({ game, actions }: { game: Game; actions: Actions }) {
 /** Pide confirmar: forzar el cierre pierde lo que no se haya guardado. */
 function StopButton({ game, actions }: { game: Game; actions: Actions }) {
   const [sure, setSure] = useState(false);
+  if (!sure) {
+    return (
+      <button
+        className="btn stop"
+        title="Útil si se ha quedado congelado"
+        onClick={() => setSure(true)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0" />
+        </svg>
+        Forzar cierre
+      </button>
+    );
+  }
   return (
-    <button
-      className="btn stop"
-      title="Fuerza el cierre si se ha quedado congelado"
-      onBlur={() => setSure(false)}
-      onClick={() => {
-        if (sure) actions.stop(game);
-        setSure(!sure);
-      }}
+    <div
+      className="stop-ask"
+      role="group"
+      aria-label={`Cerrar ${game.title}`}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setSure(false)}
     >
-      {sure ? "¿Cerrar sin guardar?" : "✕ Forzar cierre"}
-    </button>
+      <span>Perderás lo que no hayas guardado</span>
+      <button
+        className="btn danger"
+        onClick={() => {
+          setSure(false);
+          actions.stop(game);
+        }}
+      >
+        Cerrar juego
+      </button>
+      <button className="btn" autoFocus onClick={() => setSure(false)}>
+        Seguir jugando
+      </button>
+    </div>
   );
 }
 
@@ -309,25 +332,61 @@ export function Hero({ game, actions }: { game: Game; actions: Actions }) {
   );
 }
 
+/** Tiempo que lleva abierta la partida, al segundo. */
+function Clock({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{clock(now - since)}</>;
+}
+
 /** Lo que se ve al volver a Gameflix con un juego abierto. */
-export function NowPlaying({ game, actions }: { game: Game; actions: Actions }) {
+export function NowPlaying(props: { game: Game; since: number; actions: Actions }) {
+  const { game, since, actions } = props;
+  const { playSeconds } = actions.stateOf(game);
   return (
     <section className="now" style={tint(game)} data-game={game.id}>
-      <button className="now-cover" aria-label={`Ficha de ${game.title}`} onClick={() => actions.open(game)}>
-        <Cover game={game} />
-      </button>
-      <div className="now-head">
-        <span className="badge live">Jugando ahora</span>
-        <h1>{game.title}</h1>
-        <Meta game={game} actions={actions} />
-        {game.controls.length === 0 && (
-          <p className="meta">Este juego no tiene controles guardados.</p>
-        )}
-        <div className="buttons">
-          <StopButton game={game} actions={actions} />
+      <div className="now-stage">
+        <Banner key={game.id} game={game} />
+        <button
+          className="now-cover"
+          aria-label={`Ficha de ${game.title}`}
+          onClick={() => actions.open(game)}
+        >
+          <Cover game={game} />
+        </button>
+        <div className="now-head">
+          <p className="now-live">Jugando ahora</p>
+          <Heading game={game} />
+          <dl className="now-stats">
+            <div>
+              <dt>Esta partida</dt>
+              <dd>
+                <Clock since={since} />
+              </dd>
+            </div>
+            <div>
+              <dt>En total</dt>
+              <dd>{playSeconds < 60 ? "Primera vez" : playTime(playSeconds)}</dd>
+            </div>
+            <div>
+              <dt>Plataforma</dt>
+              <dd>{actions.platform(game.platform)}</dd>
+            </div>
+          </dl>
+          <div className="buttons">
+            <StopButton game={game} actions={actions} />
+          </div>
         </div>
       </div>
-      {game.controls.length > 0 && <Controls game={game} />}
+      {game.controls.length > 0 && (
+        <div className="now-controls">
+          <h2>Controles</h2>
+          <Controls game={game} />
+        </div>
+      )}
     </section>
   );
 }

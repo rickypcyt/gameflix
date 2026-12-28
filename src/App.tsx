@@ -85,7 +85,7 @@ export default function App() {
     [data],
   );
 
-  const playing = games.filter((g) => data?.running.includes(g.id));
+  const playing = games.filter((g) => g.id in (data?.running ?? {}));
   const playingIds = playing.map((g) => g.id).join();
   // Al empezar un juego se sube al panel de controles, para verlo al volver.
   useEffect(() => {
@@ -173,7 +173,7 @@ export default function App() {
     toggleFavorite: (g) =>
       void setFavorite(g.id, !actions.stateOf(g).favorite).catch((e) => setToast(String(e))),
     stateOf: (g) => data?.state[g.id] ?? EMPTY_STATE,
-    isRunning: (g) => data?.running.includes(g.id) ?? false,
+    isRunning: (g) => g.id in (data?.running ?? {}),
     platform: (id) => platformName(id, names),
   };
 
@@ -373,7 +373,7 @@ export default function App() {
         )}
 
         {playing.map((g) => (
-          <NowPlaying key={g.id} game={g} actions={actions} />
+          <NowPlaying key={g.id} game={g} since={data.running[g.id]} actions={actions} />
         ))}
 
         {showWishlist ? (

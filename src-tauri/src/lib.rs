@@ -37,6 +37,13 @@ struct App {
     inner: Mutex<Inner>,
 }
 
+/// Una partida en marcha.
+struct Session {
+    /// Al activarse, se fuerza el cierre.
+    stop: Arc<AtomicBool>,
+    since: u64,
+}
+
 struct Inner {
     library: Library,
     /// Error de `library.json`. Mientras exista se muestra la última versión válida.
@@ -50,7 +57,7 @@ struct Inner {
     edits: BTreeMap<String, Edits>,
     wishlist: Vec<Wish>,
     /// Juegos abiertos y su señal para forzar el cierre.
-    running: BTreeMap<String, Arc<AtomicBool>>,
+    running: BTreeMap<String, Session>,
 }
 
 #[derive(Serialize)]
@@ -63,7 +70,8 @@ struct Snapshot {
     state: State,
     banners: BTreeMap<String, PathBuf>,
     wishlist: Vec<Wish>,
-    running: HashSet<String>,
+    /// Juegos abiertos y cuándo empezaron.
+    running: BTreeMap<String, u64>,
     warnings: Vec<String>,
     error: Option<String>,
 }
@@ -295,7 +303,7 @@ fn snapshot(handle: AppHandle, app: tauri::State<App>) -> Snapshot {
         state: inner.store.games.clone(),
         banners,
         wishlist: inner.wishlist.clone(),
-        running: inner.running.keys().cloned().collect(),
+        running: inner.running.iter().map(|(id, s)| (id.clone(), s.since)).collect(),
         warnings: inner.library.warnings.clone(),
         error: inner.error.clone(),
     }
@@ -549,7 +557,7 @@ fn play(
         if inner.running.contains_key(&id) {
             return Err("Ese juego ya está abierto".into());
         }
-        inner.running.insert(id.clone(), stop.clone());
+        inner.running.insert(id.clone(), Session { stop: stop.clone(), since: state::now_ms() });
         (inner.library.clone(), launch)
     };
 
@@ -606,7 +614,7 @@ fn show_folder(app: tauri::State<App>, id: String, option: usize) -> Result<(), 
 /// Fuerza el cierre de un juego, por ejemplo si se ha quedado congelado.
 #[tauri::command]
 async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
-    let signal = app.inner.lock().unwrap().running.get(&id).cloned();
+    let signal = app.inner.lock().unwrap().running.get(&id).map(|s| s.stop.clone());
     let Some(signal) = signal else { return Ok(()) };
     signal.store(true, SeqCst);
     // Los juegos que se abren desde un launcher tardan unos segundos en darse por cerrados.

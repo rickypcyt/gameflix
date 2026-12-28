@@ -72,6 +72,14 @@ export function playTime(seconds: number) {
   return `${(minutes / 60).toLocaleString("es", { maximumFractionDigits: 1 })} h`;
 }
 
+/** Cronómetro: 4:07, 1:04:07. */
+export function clock(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
 /** Sin acentos ni mayúsculas, para que "pokemon" encuentre "Pokémon". */
 export const searchable = (text: string) =>
   text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
