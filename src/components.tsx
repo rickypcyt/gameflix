@@ -122,7 +122,6 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
   const noCover = !game.cover || failed === game.cover;
   const running = actions.isRunning(game);
   const broken = game.launch.every((l) => l.problem);
-  const emulator = emulators(game.launch);
   const details = [playTime(actions.stateOf(game).playSeconds), game.genres[0]].filter(Boolean);
   return (
     <div className={wide ? "card wide" : "card"} style={tint(game)} data-game={game.id}>
@@ -135,7 +134,6 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
         )}
         {running && <span className="badge live">Jugando</span>}
         {!running && broken && <span className="badge">No encontrado</span>}
-        {!running && !broken && emulator && <span className="badge">{emulator}</span>}
         <span className="card-info">
           <strong>{game.title}</strong>
           <small>{details.join(" · ")}</small>
@@ -282,7 +280,6 @@ function Meta({ game, actions }: { game: Game; actions: Actions }) {
     actions.platform(game.platform),
     game.year,
     game.developer,
-    emulators(game.launch) && `Se abre con ${emulators(game.launch)}`,
     playTime(actions.stateOf(game).playSeconds),
   ].filter(Boolean);
   return <p className="meta">{parts.join(" · ")}</p>;
@@ -406,6 +403,9 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
           </button>
           {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
           <Meta game={game} actions={actions} />
+          {emulators(game.launch) && (
+            <p className="meta">Se abre con {emulators(game.launch)}</p>
+          )}
           {lastPlayed && (
             <p className="meta">
               Última vez: {new Date(lastPlayed).toLocaleDateString("es", { dateStyle: "long" })}
