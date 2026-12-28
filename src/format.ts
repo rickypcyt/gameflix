@@ -29,9 +29,12 @@ const PLATFORM_NAMES: Record<string, string> = {
 
 const EMULATOR_NAMES: Record<string, string> = {
   bluestacks: "BlueStacks",
+  desmume: "DeSmuME",
   duckstation: "DuckStation",
+  lime3ds: "Lime3DS",
   melonds: "melonDS",
   mgba: "mGBA",
+  "visualboyadvance-m": "VisualBoyAdvance-M",
   pcsx2: "PCSX2",
   ppsspp: "PPSSPP",
   retroarch: "RetroArch",

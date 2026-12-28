@@ -1,6 +1,7 @@
 mod art;
 mod launch;
 mod library;
+mod scan;
 mod state;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Se copia en la carpeta de datos para que Claude sepa gestionar la biblioteca.
@@ -28,6 +30,8 @@ struct App {
     /// Hay una sincronización de carátulas en marcha / hay que repetirla al acabar.
     syncing: AtomicBool,
     sync_again: AtomicBool,
+    /// Última búsqueda de juegos: de ahí salen los que se añaden.
+    scan: Mutex<scan::Scan>,
     inner: Mutex<Inner>,
 }
 
@@ -96,6 +100,24 @@ impl App {
             let _ = std::fs::remove_file(old);
         }
         Ok(())
+    }
+
+    /// Carpetas en las que el usuario guarda sus juegos.
+    fn folders_path(&self) -> PathBuf {
+        self.data.join("folders.json")
+    }
+
+    fn folders(&self) -> Vec<PathBuf> {
+        std::fs::read_to_string(self.folders_path())
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_folders(&self, folders: &[PathBuf]) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(folders).map_err(|e| e.to_string())?;
+        state::write_atomic(&self.folders_path(), &text)
+            .map_err(|e| format!("No se pudo guardar folders.json: {e}"))
     }
 
     fn edits_path(&self) -> PathBuf {
@@ -530,6 +552,62 @@ async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
     Err("No se pudo cerrar. Prueba desde el Administrador de tareas".into())
 }
 
+/// Busca juegos que aún no estén en la biblioteca. No añade nada.
+#[tauri::command]
+async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
+    let home = handle.path().home_dir().map_err(|e| e.to_string())?;
+    let search = move || {
+        let app = handle.state::<App>();
+        let lib = app.inner.lock().unwrap().library.clone();
+        let found = scan::scan(&lib, &app.data, app.steam.as_deref(), &home, &app.folders());
+        *app.scan.lock().unwrap() = found.clone();
+        found
+    };
+    tauri::async_runtime::spawn_blocking(search).await.map_err(|e| e.to_string())
+}
+
+/// Pide una carpeta de juegos y la recuerda. Devuelve si se eligió alguna.
+#[tauri::command]
+async fn add_folder(handle: AppHandle, window: tauri::Window) -> Result<bool, String> {
+    let ask = handle.dialog().file().set_parent(&window).set_title("Carpeta con tus juegos o ROMs");
+    let picked = tauri::async_runtime::spawn_blocking(move || ask.blocking_pick_folder());
+    let Some(folder) = picked.await.map_err(|e| e.to_string())? else { return Ok(false) };
+    let folder = folder.into_path().map_err(|e| e.to_string())?;
+    let app = handle.state::<App>();
+    let mut folders = app.folders();
+    if !folders.contains(&folder) {
+        folders.push(folder);
+        app.save_folders(&folders)?;
+    }
+    Ok(true)
+}
+
+/// Deja de buscar en una carpeta. No la toca, ni quita sus juegos.
+#[tauri::command]
+fn remove_folder(app: tauri::State<App>, folder: PathBuf) -> Result<(), String> {
+    let mut folders = app.folders();
+    folders.retain(|f| *f != folder);
+    app.save_folders(&folders)
+}
+
+/// Añade a `library.json` lo elegido en la última búsqueda: fila y programa.
+#[tauri::command]
+fn add_games(
+    handle: AppHandle,
+    app: tauri::State<App>,
+    picks: Vec<(usize, usize)>,
+) -> Result<(), String> {
+    let text = std::fs::read_to_string(app.library_path()).map_err(|e| e.to_string())?;
+    let text = scan::add(&text, &app.data, &app.scan.lock().unwrap(), &picks)
+        .map_err(|e| format!("No se pudo cambiar library.json: {e}"))?;
+    state::write_atomic(&app.library_path(), &text)
+        .map_err(|e| format!("No se pudo guardar library.json: {e}"))?;
+    app.reload();
+    changed(&handle);
+    sync_art(handle);
+    Ok(())
+}
+
 fn changed(handle: &AppHandle) {
     let _ = handle.emit("changed", ());
 }
@@ -687,6 +765,7 @@ pub fn run() {
         }));
     }
     builder
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|tauri_app| {
             let data = data_dir(tauri_app.handle())?;
@@ -703,6 +782,7 @@ pub fn run() {
                 http: art::client(),
                 syncing: AtomicBool::new(false),
                 sync_again: AtomicBool::new(false),
+                scan: Mutex::default(),
                 steam: launch::steam_path(),
                 inner: Mutex::new(Inner {
                     library: Library::default(),
@@ -751,6 +831,10 @@ pub fn run() {
             play,
             stop,
             open_emulator,
+            scan_games,
+            add_folder,
+            remove_folder,
+            add_games,
             check_update,
             install_update
         ])

@@ -2,6 +2,7 @@
 
 Launcher personal de juegos para Windows, con interfaz tipo Netflix. Reúne en un solo sitio juegos de Steam, ejecutables sueltos y ROMs con sus emuladores.
 
+- Busca solo tus juegos de Steam, Epic, GOG y carpetas, y une cada ROM con su emulador
 - Una fila por plataforma, buscador, géneros y favoritos
 - Varias formas de abrir un mismo juego
 - Tiempo jugado automático
@@ -16,6 +17,8 @@ Descarga `Gameflix_x.y.z_x64-setup.exe` de la [última versión](https://github.
 Las versiones nuevas se instalan desde la propia app.
 
 ## Tu biblioteca
+
+Al abrirla por primera vez, pulsa **Buscar mis juegos**. Después está en el botón **+** de arriba. Encuentra lo instalado con Steam, Epic y GOG, y los juegos sueltos, ROMs y emuladores de las carpetas que elijas. Antes de añadir nada te enseña la lista. Los emuladores tienes que instalarlos y configurarlos tú; RetroArch y las ROMs de PS3 no se detectan.
 
 Está en `Documentos\Gameflix\library.json`. En esa carpeta hay también una guía con el formato, pensada para que un asistente como Claude pueda buscar tus juegos y añadirlos.
 

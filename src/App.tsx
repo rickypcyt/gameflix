@@ -19,6 +19,7 @@ import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
 import { GenrePicker } from "./GenrePicker";
 import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
+import { ScanDialog } from "./ScanDialog";
 import { focusFirst, useGamepad } from "./useGamepad";
 import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
 
@@ -38,6 +39,7 @@ export default function App() {
   const [infoId, setInfoId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -163,6 +165,7 @@ export default function App() {
       else if (banner) setBanner(null);
       else if (editId) setEditId(null);
       else if (openId) setOpenId(null);
+      else if (scanning) setScanning(false);
       else {
         goTo(null);
         requestAnimationFrame(focusFirst);
@@ -257,13 +260,29 @@ export default function App() {
             </button>
           ))}
         </div>
+        <button
+          className="icon-button"
+          title="Buscar mis juegos"
+          aria-label="Buscar mis juegos"
+          onClick={() => setScanning(true)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 5v14M5 12h14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
         {update ? (
           <button className="update" disabled={updating} onClick={runUpdate}>
             {updating ? "Actualizando…" : `Actualizar a ${update}`}
           </button>
         ) : (
           <button
-            className="check-update"
+            className="icon-button"
             title="Buscar actualizaciones"
             aria-label="Buscar actualizaciones"
             aria-busy={checking}
@@ -329,9 +348,10 @@ export default function App() {
         {!featured ? (
           <div className="empty">
             <h1>Tu biblioteca está vacía</h1>
-            <p>Abre Claude en la carpeta de tu biblioteca y dile:</p>
-            <blockquote>Agrega todos los juegos y ROMs que encuentres</blockquote>
-            <p className="path">{data.libraryPath}</p>
+            <p>Gameflix busca en Steam, Epic, GOG y en tus carpetas de juegos y ROMs.</p>
+            <button className="btn primary" onClick={() => setScanning(true)}>
+              Buscar mis juegos
+            </button>
           </div>
         ) : showEmulators ? (
           <>
@@ -440,6 +460,16 @@ export default function App() {
           onClose={() => setBanner(null)}
           onDone={(message) => {
             setBanner(null);
+            setToast(message);
+          }}
+        />
+      )}
+      {scanning && (
+        <ScanDialog
+          names={names}
+          onClose={() => setScanning(false)}
+          onDone={(message) => {
+            setScanning(false);
             setToast(message);
           }}
         />

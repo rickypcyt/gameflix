@@ -79,6 +79,32 @@ export interface Snapshot {
   error: string | null;
 }
 
+/** Juego encontrado que aún no está en la biblioteca. */
+export interface Found {
+  key: number;
+  title: string;
+  platform: string;
+  place: string;
+  /** Programas que podrían abrirlo, el más probable primero. */
+  choices: string[];
+  doubt: string | null;
+  broken: boolean;
+}
+
+export interface Scan {
+  games: Found[];
+  /** ROMs sin un emulador que las abra. */
+  lonely: { platform: string; count: number; emulators: string[] }[];
+  unknown: number;
+  folders: string[];
+  usual: string[];
+}
+
+export const scanGames = () => invoke<Scan>("scan_games");
+export const addFolder = () => invoke<boolean>("add_folder");
+export const removeFolder = (folder: string) => invoke<void>("remove_folder", { folder });
+/** Parejas de `key` y posición en `choices`. */
+export const addGames = (picks: [number, number][]) => invoke<void>("add_games", { picks });
 export const getSnapshot = () => invoke<Snapshot>("snapshot");
 export const play = (id: string, option: number) => invoke<void>("play", { id, option });
 export const stop = (id: string) => invoke<void>("stop", { id });
