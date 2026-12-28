@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gameflix: todos tus juegos en una pantalla</title>
+<meta name="description" content="Lanzador de juegos para Windows. Reúne Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, y se maneja con mando.">
+<meta name="theme-color" content="#0b0b0f">
+<meta property="og:title" content="Gameflix: todos tus juegos en una pantalla">
+<meta property="og:description" content="Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores. Para Windows, gratis.">
+<meta property="og:image" content="https://rickypcyt.github.io/gameflix/img/compartir.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Ir al contenido</a>
+<header class="top">
+  <a class="brand" href="#">GAMEFLIX</a>
+  <nav aria-label="Secciones">
+    <a href="#biblioteca">La app</a>
+    <a href="#consolas">Consolas</a>
+    <a href="#preguntas">Preguntas</a>
+    <a href="https://github.com/rickypcyt/gameflix">GitHub</a>
+  </nav>
+</header>
+
+<main id="contenido">
+<section class="hero">
+  <div class="stage" aria-hidden="true">
+    <img src="img/fondo-marea.webp" alt="" class="on" data-bg="marea">
+  </div>
+  <div class="hero-text">
+    <h1>Todos tus juegos en&nbsp;una pantalla</h1>
+    <p>Gameflix junta lo que tienes en Steam, Epic, GOG, carpetas sueltas y ROMs. Eliges una carátula y juegas: del emulador se encarga él.</p>
+    <div class="actions">
+      <a class="btn main" href="https://github.com/rickypcyt/gameflix/releases/latest">Descargar para Windows</a>
+      <span>Gratis. Menos de 4 MB.</span>
+    </div>
+  </div>
+  <div class="shelf" role="group" aria-label="Juegos de muestra">
+    <button data-game="marea" aria-pressed="true"><img src="img/marea.webp" alt="Marea Baja" width="320" height="480"></button>
+    <button data-game="orbita" aria-pressed="false"><img src="img/orbita.webp" alt="Órbita Nueve" width="320" height="480"></button>
+    <button data-game="volcan" aria-pressed="false"><img src="img/volcan.webp" alt="Rally Volcán" width="320" height="480"></button>
+    <button data-game="faro" aria-pressed="false"><img src="img/faro.webp" alt="Faro del Norte" width="320" height="480"></button>
+    <button data-game="bosque" aria-pressed="false"><img src="img/bosque.webp" alt="Bosque Hueco" width="320" height="480"></button>
+  </div>
+  <p class="shelf-hint"><span class="wide-only">Prueba con las flechas <kbd>←</kbd> <kbd>→</kbd> o con un mando. </span>Los juegos de esta página son inventados.</p>
+</section>
+
+<section class="find wrap">
+  <div>
+    <h2>Tú tienes carpetas. Él&nbsp;encuentra juegos.</h2>
+    <p>Pulsa <b>Buscar mis juegos</b> y elige dónde mirar. Reconoce lo instalado, une cada ROM con su emulador y te enseña la lista antes de añadir nada. No mueve ni borra ningún archivo.</p>
+  </div>
+  <ul class="paths">
+    <li><code>steamapps\common\Orbita Nueve</code><img src="img/orbita.webp" alt="" loading="lazy"><span>Órbita Nueve<small>Steam</small></span></li>
+    <li><code>D:\Juegos\Invierno 83\Invierno83.exe</code><img src="img/invierno.webp" alt="" loading="lazy"><span>Invierno 83<small>PC</small></span></li>
+    <li><code>D:\ROMs\PS2\rally_volcan.iso</code><img src="img/volcan.webp" alt="" loading="lazy"><span>Rally Volcán<small>se abre con PCSX2</small></span></li>
+    <li><code>D:\ROMs\GameCube\pez-linterna.rvz</code><img src="img/pez.webp" alt="" loading="lazy"><span>Pez Linterna<small>se abre con Dolphin</small></span></li>
+  </ul>
+</section>
+
+<section id="biblioteca" class="shots wrap">
+  <figure class="full">
+    <img src="img/app-consolas.webp" width="1600" height="1439" loading="lazy" alt="Biblioteca de Gameflix con un panel de color para Steam, PC, Epic Games, GameCube y Nintendo Switch">
+    <figcaption><h2>Cada consola, con su sitio</h2><p>Un panel por plataforma, con sus colores. Las carátulas y los datos se buscan solos, y puedes cambiar el banner, la portada o el texto que no te guste.</p></figcaption>
+  </figure>
+  <figure>
+    <img src="img/app-jugando.webp" width="1600" height="1000" loading="lazy" alt="Panel Jugando ahora con el tiempo de la partida, el botón de forzar cierre y los controles del juego">
+    <figcaption><h3>Mientras juegas</h3><p>Cuánto llevas, qué hace cada botón y una salida si el juego se queda colgado.</p></figcaption>
+  </figure>
+  <figure>
+    <img src="img/app-ficha.webp" width="1472" height="1048" loading="lazy" alt="Ficha de un juego con el botón de jugar y accesos para editar sus datos o abrir su carpeta">
+    <figcaption><h3>La ficha de cada juego</h3><p>Tiempo jugado, con qué se abre, dónde está guardado y favoritos.</p></figcaption>
+  </figure>
+  <figure class="full strip">
+    <img src="img/app-deseos.webp" width="1600" height="711" loading="lazy" alt="Lista de deseos con precios y descuentos de Steam">
+    <figcaption><h3>Lista de deseos con ofertas</h3><p>Apunta los que quieres. De los que están en Steam ves el precio de hoy y el descuento.</p></figcaption>
+  </figure>
+</section>
+
+<section class="pad wrap">
+  <div>
+    <h2>Desde el sofá</h2>
+    <p>Se maneja entero con mando de Xbox o PlayStation, y también con teclado o ratón. Cuando el juego está delante, Gameflix ignora el mando.</p>
+  </div>
+  <dl>
+    <div><dt><kbd>A</kbd><kbd>✕</kbd></dt><dd>Elegir</dd></div>
+    <div><dt><kbd>B</kbd><kbd>○</kbd></dt><dd>Volver</dd></div>
+    <div><dt><kbd>X</kbd><kbd>□</kbd></dt><dd>Jugar</dd></div>
+    <div><dt><kbd>Y</kbd><kbd>△</kbd></dt><dd>Favorito</dd></div>
+    <div><dt><kbd>LB RB</kbd><kbd>L1 R1</kbd></dt><dd>Cambiar de sección</dd></div>
+    <div><dt><kbd>View</kbd><kbd>Share</kbd></dt><dd>Pantalla completa</dd></div>
+  </dl>
+</section>
+
+<section id="consolas" class="consoles wrap">
+  <h2>18 consolas, 22 emuladores</h2>
+  <p>Si tienes alguno de estos instalado y configurado, Gameflix sabe abrir tus juegos con él.</p>
+  <table>
+    <thead><tr><th scope="col">Consola</th><th scope="col">Emuladores que reconoce</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">PlayStation</th><td>DuckStation</td></tr>
+      <tr><th scope="row">PlayStation 2</th><td>PCSX2</td></tr>
+      <tr><th scope="row">PSP</th><td>PPSSPP</td></tr>
+      <tr><th scope="row">GameCube y Wii</th><td>Dolphin</td></tr>
+      <tr><th scope="row">Wii U</th><td>Cemu</td></tr>
+      <tr><th scope="row">Switch</th><td>Eden, Citron, yuzu, Ryujinx</td></tr>
+      <tr><th scope="row">Nintendo 64</th><td>Project64</td></tr>
+      <tr><th scope="row">NES</th><td>Mesen</td></tr>
+      <tr><th scope="row">SNES</th><td>Snes9x, Mesen</td></tr>
+      <tr><th scope="row">Game Boy, Color y Advance</th><td>mGBA, VisualBoyAdvance-M, Mesen</td></tr>
+      <tr><th scope="row">Nintendo DS</th><td>melonDS, DeSmuME</td></tr>
+      <tr><th scope="row">Nintendo 3DS</th><td>Azahar, Lime3DS, Citra</td></tr>
+      <tr><th scope="row">Dreamcast</th><td>Flycast</td></tr>
+      <tr><th scope="row">Xbox</th><td>xemu</td></tr>
+      <tr><th scope="row">Xbox 360</th><td>Xenia</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="preguntas" class="faq wrap">
+  <h2>Preguntas</h2>
+  <div>
+    <details open><summary>¿Trae juegos o ROMs?</summary><p>No. Gameflix ordena y abre lo que ya tienes. No incluye ni descarga juegos, ROMs, BIOS ni emuladores.</p></details>
+    <details><summary>Windows me avisa al instalarlo, ¿es normal?</summary><p>Sí. El instalador no tiene firma de Microsoft y SmartScreen avisa con cualquier programa así. Para seguir, pulsa <b>Más información</b> y <b>Ejecutar de todas formas</b>. Si prefieres revisarlo antes, el código está en GitHub.</p></details>
+    <details><summary>¿Dónde se guarda mi biblioteca?</summary><p>En tu equipo, en <code>Documentos\Gameflix\library.json</code>. No hace falta cuenta. Solo se conecta para buscar carátulas y datos, mirar precios y comprobar si hay versiones nuevas.</p></details>
+    <details><summary>¿Puedo editarla yo?</summary><p>Sí, es un archivo de texto y la app se recarga al guardarlo. Junto a él hay una guía del formato, pensada también para que un asistente como Claude pueda añadir tus juegos.</p></details>
+    <details><summary>¿Cómo se actualiza?</summary><p>La app busca versiones nuevas mientras está abierta y las instala con un botón. Tu biblioteca no se toca.</p></details>
+    <details><summary>¿Qué no reconoce?</summary><p>RetroArch y los juegos de PS3 no se detectan solos.</p></details>
+  </div>
+</section>
+
+<section class="end">
+  <h2>¿A qué juegas hoy?</h2>
+  <a class="btn main" href="https://github.com/rickypcyt/gameflix/releases/latest">Descargar para Windows</a>
+</section>
+</main>
+
+<footer class="wrap">
+  <span>Gameflix es un proyecto personal, sin relación con Netflix ni con las marcas mencionadas.</span>
+  <a href="https://github.com/rickypcyt/gameflix">Código en GitHub</a>
+</footer>
+<script src="pagina.js"></script>
+</body>
+</html>

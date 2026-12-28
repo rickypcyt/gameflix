@@ -1,29 +1,73 @@
+<div align="center">
+
+<img src="docs/img/icono.png" width="96" alt="">
+
 # Gameflix
 
-Launcher personal de juegos para Windows, con interfaz tipo Netflix. Reúne en un solo sitio juegos de Steam, ejecutables sueltos y ROMs con sus emuladores.
+**Todos tus juegos en una pantalla.**<br>
+Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, en un lanzador para Windows que se maneja con mando.
 
-- Busca solo tus juegos de Steam, Epic, GOG y carpetas, y une cada ROM con su emulador
-- Una fila por plataforma, buscador, géneros y favoritos
-- Varias formas de abrir un mismo juego
-- Tiempo jugado automático
-- Carátulas y datos automáticos, guardados en local, con buscador para los que falten y editor para cambiarlos a mano
-- Lista de deseos con el precio y las ofertas de Steam
-- Se maneja entero con mando, teclado o ratón
-- Biblioteca en un JSON que se recarga al guardarlo
+[![Versión](https://img.shields.io/github/v/release/rickypcyt/gameflix?label=versi%C3%B3n&color=e5383b)](https://github.com/rickypcyt/gameflix/releases/latest)
+[![Pruebas](https://img.shields.io/github/actions/workflow/status/rickypcyt/gameflix/release.yml?branch=main&label=pruebas)](https://github.com/rickypcyt/gameflix/actions/workflows/release.yml)
+
+[**Descargar para Windows**](https://github.com/rickypcyt/gameflix/releases/latest)
+
+<img src="docs/img/app-inicio.webp" alt="Pantalla de inicio de Gameflix, con un juego destacado y la fila Seguir jugando">
+
+<sub>Los juegos de las capturas son inventados.</sub>
+
+</div>
+
+## Qué hace
+
+- **Encuentra tus juegos.** Busca en Steam, Epic, GOG y las carpetas que elijas, une cada ROM con su emulador y te enseña la lista antes de añadir nada.
+- **Los pone bonitos.** Carátulas, banners y datos automáticos, guardados en tu equipo. Todo se puede cambiar a mano.
+- **Los ordena.** Un panel por plataforma, buscador, géneros, favoritos y añadidos recientemente.
+- **Te acompaña mientras juegas.** Tiempo jugado, controles del juego y un botón para cerrarlo si se cuelga.
+- **Vigila las ofertas.** Lista de deseos con el precio y el descuento de Steam.
+- **Se maneja desde el sofá.** Mando de Xbox o PlayStation, teclado o ratón.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/app-jugando.webp" alt="Panel Jugando ahora, con el tiempo de la partida y los controles"><br><sub>Jugando ahora</sub></td>
+<td width="50%"><img src="docs/img/app-ficha.webp" alt="Ficha de un juego"><br><sub>Ficha de un juego</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/img/app-consolas.webp" alt="Paneles de cada plataforma con sus colores"><br><sub>Un panel por plataforma</sub></td>
+</tr>
+</table>
 
 ## Instalar
 
-Descarga `Gameflix_x.y.z_x64-setup.exe` de la [última versión](https://github.com/rickypcyt/gameflix/releases/latest). El instalador no tiene firma de Microsoft, así que Windows puede mostrar un aviso de SmartScreen.
+1. Descarga `Gameflix_x.y.z_x64-setup.exe` de la [última versión](https://github.com/rickypcyt/gameflix/releases/latest) y ábrelo. El instalador no tiene firma de Microsoft: si SmartScreen avisa, pulsa **Más información** y **Ejecutar de todas formas**.
+2. Pulsa **Buscar mis juegos** y elige las carpetas donde los tienes. Después encontrarás esa búsqueda en el botón **+** de arriba.
 
 Las versiones nuevas se instalan desde la propia app.
 
-## Tu biblioteca
+> [!NOTE]
+> Gameflix no incluye ni descarga juegos, ROMs, BIOS ni emuladores. Los emuladores los instalas y configuras tú.
 
-Al abrirla por primera vez, pulsa **Buscar mis juegos**. Después está en el botón **+** de arriba. Encuentra lo instalado con Steam, Epic y GOG, y los juegos sueltos, ROMs y emuladores de las carpetas que elijas. Antes de añadir nada te enseña la lista. Los emuladores tienes que instalarlos y configurarlos tú; RetroArch y las ROMs de PS3 no se detectan.
+## Emuladores que reconoce
 
-Está en `Documentos\Gameflix\library.json`. En esa carpeta hay también una guía con el formato, pensada para que un asistente como Claude pueda buscar tus juegos y añadirlos.
+| Consola | Emuladores |
+|---|---|
+| PlayStation | DuckStation |
+| PlayStation 2 | PCSX2 |
+| PSP | PPSSPP |
+| GameCube, Wii | Dolphin |
+| Wii U | Cemu |
+| Switch | Eden, Citron, yuzu, Ryujinx |
+| Nintendo 64 | Project64 |
+| NES | Mesen |
+| SNES | Snes9x, Mesen |
+| Game Boy, Color, Advance | mGBA, VisualBoyAdvance-M, Mesen |
+| Nintendo DS | melonDS, DeSmuME |
+| Nintendo 3DS | Azahar, Lime3DS, Citra |
+| Dreamcast | Flycast |
+| Xbox | xemu |
+| Xbox 360 | Xenia |
 
-Gameflix no incluye ni descarga juegos, ROMs, BIOS ni emuladores. Las carátulas y los datos se buscan por el título en Steam, Microsoft Store, Nintendo, libretro-thumbnails y Wikipedia, y pertenecen a sus dueños.
+RetroArch y las ROMs de PS3 no se detectan.
 
 ## Mando
 
@@ -39,11 +83,29 @@ Gameflix no incluye ni descarga juegos, ROMs, BIOS ni emuladores. Las carátulas
 
 Mientras un juego está delante, Gameflix ignora el mando.
 
+## Tu biblioteca
+
+Es un archivo de texto en tu equipo, `Documentos\Gameflix\library.json`, y la app se recarga al guardarlo. Al lado hay una guía con el formato, pensada para que un asistente como Claude pueda buscar tus juegos y añadirlos.
+
+Gameflix solo se conecta para buscar carátulas y datos, mirar precios y comprobar si hay versiones nuevas. Las carátulas y los datos se buscan por el título en Steam, Microsoft Store, Nintendo, libretro-thumbnails y Wikipedia, y pertenecen a sus dueños.
+
 ## Desarrollo
 
-Requiere Node, Rust y las Build Tools de Visual Studio con C++.
+Hecho con [Tauri 2](https://tauri.app) (Rust), React y TypeScript. Necesitas Node, Rust y las Build Tools de Visual Studio con C++.
 
 ```
 npm install
 npm run tauri dev
 ```
+
+| Carpeta | Contenido |
+|---|---|
+| `src/` | Interfaz |
+| `src-tauri/src/` | Búsqueda, lanzamiento, carátulas y datos |
+| `docs/` | Página web |
+
+Pruebas: `cd src-tauri` y `cargo test --release --lib --features tauri/custom-protocol`.
+
+---
+
+<sub>Proyecto personal, sin relación con Netflix ni con las marcas mencionadas.</sub>
