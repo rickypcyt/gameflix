@@ -268,7 +268,6 @@ export function Row(props: {
       <header>
         {platform && <ConsoleIcon platform={platform} />}
         <h2>{props.title}</h2>
-        <span className="count">{props.games.length}</span>
       </header>
       <div className="track">
         {props.games.map((g) => (

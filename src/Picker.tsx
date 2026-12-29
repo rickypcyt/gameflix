@@ -4,7 +4,7 @@ import { t } from "./i18n";
 /** Menú de la barra de arriba: muestra lo elegido y deja quitarlo. */
 export function Picker(props: {
   label: string;
-  options: { id: string; name: string; count: number; icon?: ReactNode }[];
+  options: { id: string; name: string; count?: number; icon?: ReactNode }[];
   /** Vacío si no hay nada elegido. */
   value: string;
   open: boolean;
@@ -65,7 +65,7 @@ export function Picker(props: {
             >
               {o.icon}
               <span>{o.name}</span>
-              <small>{o.count}</small>
+              {o.count !== undefined && <small>{o.count}</small>}
             </button>
           ))}
         </div>

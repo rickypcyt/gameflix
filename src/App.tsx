@@ -317,7 +317,6 @@ export default function App({ site }: { site?: Site }) {
             options={platforms.map((p) => ({
               id: p,
               name: platformName(p, names),
-              count: games.filter((g) => g.platform === p).length,
               icon: <ConsoleIcon platform={p} />,
             }))}
             value={current ?? ""}
@@ -497,7 +496,7 @@ export default function App({ site }: { site?: Site }) {
               {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
                 t("Resultados", "Results")}
-              <span className="count">{results.length}</span>
+              {(words.length > 0 || activeGenre) && <span className="count">{results.length}</span>}
             </h1>
             <div className="track">
               {results.map((g) => (
