@@ -22,7 +22,7 @@ const topDialog = () => [...document.querySelectorAll<HTMLElement>("dialog[open]
 function targets(root: ParentNode) {
   const selector = "button:not(:disabled):not([tabindex='-1']), input, textarea, summary, a[href]";
   return [...root.querySelectorAll<HTMLElement>(selector)].filter(
-    (e) => !e.matches(".arrow, .card-warning, .row .link") && e.getClientRects().length > 0,
+    (e) => !e.matches(".card-warning, .row .link") && e.getClientRects().length > 0,
   );
 }
 

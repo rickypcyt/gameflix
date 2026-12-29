@@ -251,12 +251,6 @@ export function Row(props: {
   onSeeAll?: () => void;
 }) {
   const { platform, actions } = props;
-  const track = useRef<HTMLDivElement>(null);
-  const scroll = (direction: number) =>
-    track.current?.scrollBy({
-      left: direction * track.current.clientWidth * 0.8,
-      behavior: "smooth",
-    });
   return (
     <section
       className={["row", platform && "themed", platform && props.games.length < 3 && "few"]
@@ -276,18 +270,10 @@ export function Row(props: {
         )}
         {platform && <PanelButton platform={platform} actions={actions} />}
       </header>
-      <div className="row-body">
-        <button className="arrow left" aria-label="Anterior" onClick={() => scroll(-1)}>
-          ‹
-        </button>
-        <div className="track" ref={track}>
-          {props.games.map((g) => (
-            <Card key={g.id} game={g} actions={props.actions} wide={props.wide} />
-          ))}
-        </div>
-        <button className="arrow right" aria-label="Siguiente" onClick={() => scroll(1)}>
-          ›
-        </button>
+      <div className="track">
+        {props.games.map((g) => (
+          <Card key={g.id} game={g} actions={props.actions} wide={props.wide} />
+        ))}
       </div>
     </section>
   );

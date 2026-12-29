@@ -113,18 +113,14 @@ img.loading { opacity: 0 !important; }
 .row h2 { font-size: 21px; letter-spacing: -0.2px; }
 .link { margin-left: 14px; color: var(--muted); font-size: 14px; }
 .link:hover { color: var(--text); }
-.row-body { position: relative; }
-/* El relleno vertical deja sitio a la portada ampliada, que si no se recortaría. */
-.track { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding: 16px var(--edge) 22px; scroll-padding: 0 var(--edge); }
-.track .card { flex: 0 0 clamp(158px, 13.5vw, 210px); }
-.track .card.wide { flex-basis: clamp(270px, 25vw, 400px); }
-.arrow {
-  position: absolute; z-index: 4; top: 16px; bottom: 22px; width: calc(var(--edge) - 6px);
-  font-size: 40px; background: #0b0b0fb0; opacity: 0; transition: opacity 0.15s;
+/* Sin carruseles: todos los juegos a la vista, en columnas. */
+.track { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 11vw, 200px), 1fr)); gap: 20px 14px; padding: 16px var(--edge) 22px; }
+.track:has(.wide) { grid-template-columns: repeat(6, 1fr); }
+/* Lo último jugado ocupa como mucho dos filas: debajo está la biblioteca entera. */
+@media (max-width: 1500px) {
+  .track:has(.wide) { grid-template-columns: repeat(4, 1fr); }
+  .track .wide:nth-child(n + 9) { display: none; }
 }
-.arrow.left { left: 0; }
-.arrow.right { right: 0; }
-.row-body:hover .arrow, .arrow:focus-visible { opacity: 1; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 13vw, 200px), 1fr)); gap: 20px 16px; }
 
 .emulators { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 18px; }
@@ -325,7 +321,6 @@ img.loading { opacity: 0 !important; }
 .platforms .themed > * { --edge: 20px; }
 .platforms .themed header { position: relative; align-items: center; }
 .platforms .track { padding-bottom: 20px; }
-.platforms .arrow { width: 40px; border-radius: 10px; }
 .console { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .console .fill { fill: currentColor; stroke: none; }
 .console .hole { fill: var(--from); stroke: none; }
@@ -371,17 +366,11 @@ img.loading { opacity: 0 !important; }
   .brand { margin-right: auto; }
   .tabs { order: 1; flex: 0 0 100%; gap: 2px; margin-left: -8px; font-size: 14px; }
   main.browse { padding-top: 124px; }
-  /* Sin carruseles: todos los juegos a la vista, en columnas. */
-  .track {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 14px;
-    overflow: visible; padding-block: 12px 18px;
-  }
+  .track { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 14px; padding-block: 12px 18px; }
   /* Cinco juegos, como los añadidos recientemente, en una sola fila. */
   .track:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, 1fr); }
   .track:has(.wide) { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  /* Dos filas de lo último bastan: debajo está la biblioteca entera. */
   .track .wide:nth-child(n + 7) { display: none; }
-  .arrow { display: none; }
   /* Banner más compacto, para que asome la primera fila de juegos. */
   .hero { padding-bottom: 74px; }
   /* El banner empieza bajo las pestañas, que si no taparían su parte de arriba. */
