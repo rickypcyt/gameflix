@@ -19,7 +19,7 @@ import {
   type Snapshot,
 } from "./api";
 import { BannerDialog, type BannerTarget } from "./BannerDialog";
-import { boxStyle, Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
+import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
 import { ConsoleIcon } from "./Console";
 import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
@@ -475,9 +475,9 @@ export default function App({ site }: { site?: Site }) {
                 "Resultados"}
               <span className="count">{results.length}</span>
             </h1>
-            <div className="track" style={current ? boxStyle(current) : undefined}>
+            <div className="track">
               {results.map((g) => (
-                <Card key={g.id} game={g} actions={actions} />
+                <Card key={g.id} game={g} actions={actions} grouped={current !== null} />
               ))}
             </div>
             {results.length === 0 && <p className="meta">Ningún juego coincide.</p>}

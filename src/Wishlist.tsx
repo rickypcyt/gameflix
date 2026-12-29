@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { addWish, type Candidate, type Price, type Wish } from "./api";
-import { Cover, Modal, Sheet } from "./components";
+import { Img, Modal, Sheet } from "./components";
 import { hue, searchable } from "./format";
 import { Candidates, useSearch } from "./Search";
 
@@ -63,7 +63,7 @@ export function Wishlist(props: {
             <button key={w.id} className="wish" style={tint(w)} onClick={() => onOpen(w)}>
               <span className="wish-cover">
                 <span className="card-fallback">{w.title}</span>
-                <Cover game={art(w)} />
+                <Img className="cover-image" src={art(w).cover} />
                 {owned(w.title) && <span className="badge live">Ya lo tienes</span>}
               </span>
               <strong>{w.title}</strong>

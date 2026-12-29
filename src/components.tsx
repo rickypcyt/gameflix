@@ -54,16 +54,6 @@ export function Img(props: {
 /** Lo que hace falta para dibujar un juego, esté o no en la biblioteca. */
 type Art = Pick<Game, "title" | "cover" | "hero">;
 
-/** Portada entera, con ella misma difuminada detrás: las cajas no miden todas igual. */
-export function Cover({ game }: { game: Art }) {
-  return (
-    <>
-      <Img className="cover-blur" src={game.cover} />
-      <Img className="cover-image" src={game.cover} />
-    </>
-  );
-}
-
 /** Banner del juego. Sin él, se compone uno con la portada. */
 export function Banner({ game }: { game: Art }) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -97,10 +87,6 @@ const BOXES: Record<string, number> = {
   snes: 1.37,
   n64: 1.37,
 };
-
-/** Da a las portadas de una sección la altura de las cajas de su consola. */
-export const boxStyle = (platform: string) =>
-  ({ "--box": BOXES[platform] ?? 2 / 3 }) as CSSProperties;
 
 /** Forma de la portada: la de las cajas de su consola o, si la imagen es otra cosa, la suya. */
 function useBoxRatio(game: { cover: string | null; platform?: string }) {
@@ -177,10 +163,20 @@ function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
   );
 }
 
-export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
-  const { game, actions, wide = false } = props;
+export function Card(props: {
+  game: Game;
+  actions: Actions;
+  wide?: boolean;
+  /** Con las demás de su consola: toma la forma de sus cajas y no la de una portada normal. */
+  grouped?: boolean;
+}) {
+  const { game, actions, wide = false, grouped = false } = props;
   const [failed, setFailed] = useState<string | null>(null);
   const [ratio, setRatio] = useBoxRatio(game);
+  // La forma es la de toda la sección, nunca la de la imagen: así miden todas lo mismo.
+  const box = (grouped && BOXES[game.platform]) || 2 / 3;
+  // Si casi encaja se recorta un pelo; si no, sale entera sobre el fondo oscuro.
+  const fits = Math.abs(ratio / box - 1) < 0.08;
   const noCover = !game.cover || failed === game.cover;
   const running = actions.isRunning(game);
   const broken = game.launch.every((l) => l.problem);
@@ -188,7 +184,7 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
   return (
     <div
       className={wide ? "card wide" : "card"}
-      style={wide ? tint(game) : ({ ...tint(game), "--ratio": ratio } as CSSProperties)}
+      style={wide ? tint(game) : { ...tint(game), aspectRatio: box }}
       data-game={game.id}
     >
       <button className="card-open" onClick={() => actions.open(game)} aria-label={game.title}>
@@ -197,7 +193,7 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
           <Banner game={game} />
         ) : (
           <Img
-            className="cover-image"
+            className={fits ? "cover-image fits" : "cover-image"}
             src={game.cover}
             onMissing={() => setFailed(game.cover)}
             onRatio={setRatio}
@@ -273,9 +269,15 @@ export function Row(props: {
         <h2>{props.title}</h2>
         <span className="count">{props.games.length}</span>
       </header>
-      <div className="track" style={platform ? boxStyle(platform) : undefined}>
+      <div className="track">
         {props.games.map((g) => (
-          <Card key={g.id} game={g} actions={props.actions} wide={props.wide} />
+          <Card
+            key={g.id}
+            game={g}
+            actions={props.actions}
+            wide={props.wide}
+            grouped={platform !== undefined}
+          />
         ))}
       </div>
     </section>

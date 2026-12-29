@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { chooseCoverFile, editInfo, resetEdits, type Edits, type Game } from "./api";
-import { Banner, Cover, Modal, type Actions } from "./components";
+import { Banner, Img, Modal, type Actions } from "./components";
 
 type Field = "title" | "year" | "developer" | "genres" | "description";
 
@@ -46,7 +46,7 @@ export function EditDialog(props: {
         <h2>Editar {game.title}</h2>
         <div className="edit-images">
           <div className="edit-cover">
-            <Cover game={game} />
+            <Img className="cover-image" src={game.cover} />
           </div>
           <div className="edit-banner">
             <Banner game={game} />

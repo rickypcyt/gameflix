@@ -108,16 +108,15 @@ img.loading { opacity: 0 !important; }
 .row header { display: flex; align-items: center; min-height: 34px; padding: 0 var(--edge); }
 .row h2 { font-size: 21px; letter-spacing: -0.2px; }
 .link { margin-left: 14px; color: var(--muted); font-size: 14px; }
-/* Sin carruseles: todos los juegos a la vista. Todas las secciones comparten las mismas
-   columnas; en cada una las portadas miden lo mismo de alto y el ancho lo pone su forma. */
+/* Sin carruseles: todos los juegos a la vista, en las mismas columnas y al mismo tamaño. */
 .track { --gap: 14px; container-type: inline-size; display: flex; flex-wrap: wrap; gap: 20px var(--gap); padding: 14px var(--edge) 22px; }
 .browse .track { padding: 0; }
 .track .card {
   --n: 8;
   --column: calc((100cqw - (var(--n) - 1) * var(--gap)) / var(--n) - 0.1px);
-  width: calc(var(--column) / var(--box, 0.6667) * var(--ratio)); height: calc(var(--column) / var(--box, 0.6667));
+  width: var(--column);
 }
-.track .card.wide { --n: 6; width: var(--column); height: auto; }
+.track .card.wide { --n: 6; aspect-ratio: 16 / 9; }
 @container (max-width: 1400px) { .track .card { --n: 7; } .track .card.wide { --n: 4; } }
 @container (max-width: 1050px) { .track .card { --n: 6; } }
 @container (max-width: 860px) { .track .card { --n: 5; } .track .card.wide { --n: 3; } }
@@ -143,7 +142,7 @@ img.loading { opacity: 0 !important; }
 .card:focus-within { z-index: 3; content-visibility: visible; }
 .card-open {
   position: absolute; inset: 0; overflow: hidden; border-radius: 10px; text-align: left; box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #ffffff14;
-  background: linear-gradient(160deg, hsl(var(--hue) 45% 34%), hsl(calc(var(--hue) + 40) 45% 14%));
+  background: #121217;
 }
 /* Borde por encima de la imagen. */
 .card-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff1a; pointer-events: none; }
@@ -152,8 +151,8 @@ img.loading { opacity: 0 !important; }
 .card.wide .hero-image { object-position: center; }
 .card.wide .made-cover { top: 50%; right: 7%; height: 80%; }
 .card-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; font-weight: 700; font-size: 18px; overflow-wrap: anywhere; }
-.cover-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.wish-cover .cover-image { object-fit: contain; }
+.cover-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cover-image.fits { object-fit: cover; }
 .card-warning {
   position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 8px;
   background: #ffb703; color: #201600; font-size: 18px; line-height: 1;
@@ -380,7 +379,7 @@ img.loading { opacity: 0 !important; }
 .wish { display: grid; align-content: start; gap: 6px; border-radius: 10px; text-align: left; }
 .wish-cover {
   position: relative; aspect-ratio: 2 / 3; margin-bottom: 4px; overflow: hidden; border-radius: 10px;
-  background: linear-gradient(160deg, hsl(var(--hue) 45% 34%), hsl(calc(var(--hue) + 40) 45% 14%)); box-shadow: 0 4px 14px #0007;
+  background: #121217; box-shadow: 0 4px 14px #0007;
 }
 .wish strong { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
 .price { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 600; }
