@@ -182,7 +182,8 @@ export function useGamepad(actions: PadActions) {
         run(name);
       }
       if (active && Math.abs(scroll) > 0.2) {
-        (topDialog() ?? window).scrollBy(0, scroll * 18);
+        const dialog = topDialog();
+        (dialog?.querySelector(".details-body") ?? dialog ?? window).scrollBy(0, scroll * 18);
       }
     };
     const stop = () => {

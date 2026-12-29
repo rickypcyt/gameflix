@@ -21,7 +21,7 @@ import {
 import { BannerDialog, type BannerTarget } from "./BannerDialog";
 import { Card, Details, EmulatorCard, Hero, NowPlaying, PanelButton, Row, type Actions } from "./components";
 import { ConsoleArt, ConsoleIcon } from "./Console";
-import { GenrePicker } from "./GenrePicker";
+import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
 import { ScanDialog } from "./ScanDialog";
@@ -51,7 +51,7 @@ export default function App({ site }: { site?: Site }) {
   const [platform, setPlatform] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("");
-  const [genresOpen, setGenresOpen] = useState(false);
+  const [menu, setMenu] = useState<"platforms" | "genres" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [infoId, setInfoId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -220,7 +220,7 @@ export default function App({ site }: { site?: Site }) {
   };
   const pad = useGamepad({
     back: () => {
-      if (genresOpen) setGenresOpen(false);
+      if (menu) setMenu(null);
       else if (infoId) setInfoId(null);
       else if (banner) setBanner(null);
       else if (editId) setEditId(null);
@@ -274,6 +274,7 @@ export default function App({ site }: { site?: Site }) {
   // Al buscar o filtrar desde estas pestañas se muestran los juegos.
   const showEmulators = inEmulators && !browsing;
   const showWishlist = inWishlist && !browsing;
+  const atHome = !browsing && !showEmulators && !showWishlist;
   const openWish = wishes.find((w) => w.id === wishId);
   const openGame = games.find((g) => g.id === openId);
   const editGame = games.find((g) => g.id === editId);
@@ -313,27 +314,70 @@ export default function App({ site }: { site?: Site }) {
           GAMEFLIX
         </button>
         <div className="tabs">
-          <button aria-current={!current && !inEmulators && !inWishlist} onClick={() => goTo(null)}>
+          <button className="tab" aria-current={atHome} onClick={() => goTo(null)}>
             Inicio
           </button>
-          <button aria-current={inWishlist} onClick={() => goTo(WISHLIST)}>
-            Lista de deseos
-          </button>
+          <Picker
+            label="Plataformas"
+            options={platforms.map((p) => ({
+              id: p,
+              name: platformName(p, names),
+              count: games.filter((g) => g.platform === p).length,
+              icon: <ConsoleIcon platform={p} />,
+            }))}
+            value={current ?? ""}
+            open={menu === "platforms"}
+            setOpen={(open) => setMenu(open ? "platforms" : null)}
+            onChange={(p) => goTo(p || null)}
+          />
+          {genres.length > 0 && (
+            <Picker
+              label="Géneros"
+              options={genres.map((name) => ({
+                id: name,
+                name,
+                count: inPlatform.filter((g) => g.genres.includes(name)).length,
+              }))}
+              value={activeGenre}
+              open={menu === "genres"}
+              setOpen={(open) => setMenu(open ? "genres" : null)}
+              onChange={(name) => {
+                setGenre(name);
+                window.scrollTo(0, 0);
+              }}
+            />
+          )}
           {emulatorList.length > 0 && (
-            <button aria-current={inEmulators} onClick={() => goTo(EMULATORS)}>
+            <button className="tab" aria-current={showEmulators} onClick={() => goTo(EMULATORS)}>
               Emuladores
             </button>
           )}
-          {platforms.map((p) => (
-            <button key={p} aria-current={current === p} onClick={() => goTo(p)}>
-              {platformName(p, names)}
-            </button>
-          ))}
+          <button className="tab" aria-current={showWishlist} onClick={() => goTo(WISHLIST)}>
+            Deseos
+          </button>
         </div>
+        <label className="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M10.5 4a6.5 6.5 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+          <input
+            type="search"
+            placeholder="Buscar"
+            aria-label="Buscar juegos"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
         <button
           className="icon-button"
-          title="Buscar mis juegos"
-          aria-label="Buscar mis juegos"
+          title="Añadir juegos"
+          aria-label="Añadir juegos"
           onClick={() => setScanning(true)}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -375,29 +419,6 @@ export default function App({ site }: { site?: Site }) {
             </svg>
           </button>
         )}
-        {genres.length > 0 && (
-          <GenrePicker
-            genres={genres.map((name) => ({
-              name,
-              count: inPlatform.filter((g) => g.genres.includes(name)).length,
-            }))}
-            total={inPlatform.length}
-            value={activeGenre}
-            open={genresOpen}
-            setOpen={setGenresOpen}
-            onChange={(name) => {
-              setGenre(name);
-              window.scrollTo(0, 0);
-            }}
-          />
-        )}
-        <input
-          type="search"
-          placeholder="Buscar"
-          aria-label="Buscar juegos"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
       </nav>
 
       <main className={browsing || showEmulators || showWishlist || !featured ? "browse" : undefined}>
