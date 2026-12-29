@@ -119,8 +119,8 @@ img.loading { opacity: 0 !important; }
 }
 .track .card.wide { --n: 6; aspect-ratio: 16 / 9; }
 @container (max-width: 1400px) { .track .card { --n: 7; } .track .card.wide { --n: 4; } }
-@container (max-width: 1050px) { .track .card { --n: 6; } }
-@container (max-width: 860px) { .track .card { --n: 5; } .track .card.wide { --n: 3; } }
+@container (max-width: 1050px) { .track .card { --n: 5; } }
+@container (max-width: 860px) { .track .card.wide { --n: 3; } }
 @container (max-width: 660px) { .track .card { --n: 4; } }
 @container (max-width: 520px) { .track .card { --n: 3; } .track .card.wide { --n: 2; } }
 @container (min-width: 2000px) { .track .card { --n: 10; } }
