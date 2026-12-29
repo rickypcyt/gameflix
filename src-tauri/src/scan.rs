@@ -584,6 +584,15 @@ impl Known {
         known
     }
 
+    fn has(&self, game: &Found) -> bool {
+        game.launch.iter().any(|l| {
+            l["appId"].as_u64().is_some_and(|id| self.steam.contains(&(id as u32)))
+                || l["args"][0].as_str().is_some_and(|url| self.args.contains(url))
+                || l["rom"].as_str().is_some_and(|rom| self.files.contains(&same(Path::new(rom))))
+        }) || game.dir.as_ref().is_some_and(|dir| self.has_dir(dir))
+            || (game.platform != "steam" && self.titles.contains(&plain(&game.title)))
+    }
+
     fn has_dir(&self, dir: &Path) -> bool {
         let dir = same(dir) + "/";
         self.files.iter().any(|file| file.starts_with(&dir))
@@ -875,17 +884,21 @@ pub fn scan(lib: &Library, data: &Path, steam: Option<&Path>, home: &Path, folde
 }
 
 /// Quita lo que ya está en la biblioteca y une cada ROM con su emulador.
+/// Los que el usuario eliminó salen sin marcar, por si cambia de idea.
+pub fn mark_removed(scan: &mut Scan, removed: &Library, data: &Path) {
+    let known = Known::new(removed, data);
+    for game in scan.games.iter_mut().filter(|g| known.has(g)) {
+        game.broken = true;
+        game.doubt.get_or_insert_with(|| tr!("Lo eliminaste de Gameflix", "You removed it from Gameflix"));
+    }
+}
+
 fn finish(finds: Finds, lib: &Library, data: &Path) -> Scan {
     let known = Known::new(lib, data);
     let mut scan = Scan::default();
     let mut taken = HashSet::new();
     for mut game in finds.games {
-        let repeated = game.launch.iter().any(|l| {
-            l["appId"].as_u64().is_some_and(|id| known.steam.contains(&(id as u32)))
-                || l["args"][0].as_str().is_some_and(|url| known.args.contains(url))
-        }) || game.dir.as_ref().is_some_and(|dir| known.has_dir(dir))
-            || (game.platform != "steam" && known.titles.contains(&plain(&game.title)))
-            || !taken.insert(plain(&game.title));
+        let repeated = known.has(&game) || !taken.insert(plain(&game.title));
         if !repeated {
             game.key = scan.games.len();
             scan.games.push(game);
@@ -1146,6 +1159,10 @@ mod tests {
         assert_eq!(lib.games[2].launch.len(), 2);
         let again = explore(&t.0, &lib);
         assert!(again.games.is_empty() && again.new_emulators.is_empty(), "{again:?}");
+        // Lo eliminado sale otra vez, pero sin marcar.
+        let mut again = explore(&t.0, &Library::default());
+        mark_removed(&mut again, &Library { games: lib.games[1..2].to_vec(), ..Default::default() }, &t.0);
+        assert_eq!(again.games.iter().map(|g| g.broken).collect::<Vec<_>>(), [true, false]);
         // Los emuladores que no se usan no se añaden.
         assert!(!add(old, &t.0, &scan, &[(0, 0)]).unwrap().contains("pcsx2"));
         assert!(add(old, &t.0, &scan, &[(9, 0)]).is_err());

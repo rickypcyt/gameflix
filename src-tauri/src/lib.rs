@@ -116,6 +116,11 @@ impl App {
         Ok(())
     }
 
+    /// Juegos que el usuario ha eliminado.
+    fn removed_path(&self) -> PathBuf {
+        self.data.join("removed.json")
+    }
+
     /// Carpetas en las que el usuario guarda sus juegos.
     fn folders_path(&self) -> PathBuf {
         self.data.join("folders.json")
@@ -417,6 +422,29 @@ fn edit_info(
     Ok(())
 }
 
+/// Quita un juego de `library.json`. No toca sus archivos ni su tiempo jugado, y guarda su
+/// ficha en `removed.json` para que la búsqueda no lo vuelva a proponer marcado.
+#[tauri::command]
+fn remove_game(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
+    if app.inner.lock().unwrap().running.contains_key(&id) {
+        return Err(tr!("Cierra el juego antes de eliminarlo", "Close the game before removing it"));
+    }
+    let failed = |e| tr!("No se pudo cambiar library.json: {e}", "Could not change library.json: {e}");
+    let text = std::fs::read_to_string(app.library_path()).map_err(|e| failed(e.to_string()))?;
+    let (text, gone) = library::remove(&text, &id).map_err(failed)?;
+    let mut removed: library::Removed = art::load(&app.removed_path()).map_err(|e| e.to_string())?;
+    removed.games.retain(|g| g["id"] != id.as_str());
+    removed.games.extend(gone);
+    let list = serde_json::to_string_pretty(&removed).map_err(|e| e.to_string())?;
+    state::write_atomic(&app.removed_path(), &list)
+        .map_err(|e| tr!("No se pudo guardar removed.json: {e}", "Could not save removed.json: {e}"))?;
+    state::write_atomic(&app.library_path(), &text)
+        .map_err(|e| tr!("No se pudo guardar library.json: {e}", "Could not save library.json: {e}"))?;
+    app.reload();
+    changed(&handle);
+    Ok(())
+}
+
 /// Olvida los textos escritos a mano. La carátula propia se queda.
 #[tauri::command]
 fn reset_edits(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
@@ -669,7 +697,12 @@ async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
     let search = move || {
         let app = handle.state::<App>();
         let lib = app.inner.lock().unwrap().library.clone();
-        let found = scan::scan(&lib, &app.data, app.steam.as_deref(), &home, &app.folders());
+        let mut found = scan::scan(&lib, &app.data, app.steam.as_deref(), &home, &app.folders());
+        if let Ok(text) = std::fs::read_to_string(app.removed_path())
+            && let Ok(removed) = library::parse(&text)
+        {
+            scan::mark_removed(&mut found, &removed, &app.data);
+        }
         *app.scan.lock().unwrap() = found.clone();
         found
     };
@@ -938,6 +971,7 @@ pub fn run() {
             choose_cover_file,
             edit_info,
             reset_edits,
+            remove_game,
             choose_banner,
             choose_banner_file,
             reset_banner,

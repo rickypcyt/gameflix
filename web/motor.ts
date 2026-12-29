@@ -147,6 +147,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   choose_cover_file: (bytes, { headers }) => edit(decodeURIComponent(headers.key), { cover: picture(bytes) }),
   choose_banner_file: (bytes, { headers }) =>
     void (data.banners = { ...data.banners, [decodeURIComponent(headers.key)]: picture(bytes) }),
+  remove_game: ({ id }) => void (data.games = data.games.filter((g) => g.id !== id)),
   edit_info: ({ id, changes }: { id: string; changes: Edits }) =>
     edit(id, { ...changes, ...(changes.year === 0 && { year: null }), edited: true }),
   reset_edits: ({ id }) => edit(id, originals.get(id)!),

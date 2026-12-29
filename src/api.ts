@@ -157,6 +157,8 @@ export const chooseCoverFile = (id: string, file: File) => sendImage("choose_cov
 export const chooseBannerFile = (key: string, file: File) =>
   sendImage("choose_banner_file", key, file);
 export const editInfo = (id: string, changes: Edits) => invoke<void>("edit_info", { id, changes });
+/** Lo quita de la biblioteca, no del PC. */
+export const removeGame = (id: string) => invoke<void>("remove_game", { id });
 export const resetEdits = (id: string) => invoke<void>("reset_edits", { id });
 export const resetBanner = (key: string) => invoke<void>("reset_banner", { key });
 export const resetInfo = (id: string) => invoke<void>("reset_info", { id });

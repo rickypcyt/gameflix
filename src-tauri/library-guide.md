@@ -10,6 +10,7 @@ Esta carpeta contiene la biblioteca del launcher Gameflix.
 - `banners.json`: banners elegidos a mano para los juegos. Solo lo escribe la app: **no lo edites**.
 - `wishlist.json`: lista de deseos. Solo lo escribe la app: **no lo edites**.
 - `folders.json`: carpetas donde la app busca juegos. Solo lo escribe la app: **no lo edites**.
+- `removed.json`: juegos que el usuario ha eliminado. Solo lo escribe la app: **no lo edites**. No los vuelvas a añadir salvo que lo pida.
 - `language.txt`: idioma de la app, `es` o `en`. Se cambia con el botón ES/EN de arriba.
 - `library.last-good.json`: última versión válida, la escribe la app. Sirve para recuperar una edición fallida.
 

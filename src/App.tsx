@@ -8,6 +8,7 @@ import {
   openEmulator,
   openSteamPage,
   play,
+  removeGame,
   removeWish,
   setLanguage,
   setFavorite,
@@ -24,6 +25,7 @@ import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from
 import { ConsoleIcon } from "./Console";
 import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
+import { GameMenu, RemoveDialog } from "./GameMenu";
 import { InfoDialog } from "./InfoDialog";
 import { ScanDialog } from "./ScanDialog";
 import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
@@ -58,6 +60,9 @@ export default function App({ site }: { site?: Site }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [infoId, setInfoId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+  /** Menú del clic derecho: de qué juego y dónde. */
+  const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
   const [scanning, setScanning] = useState(false);
   const [wishId, setWishId] = useState<string | null>(null);
@@ -202,6 +207,10 @@ export default function App({ site }: { site?: Site }) {
       const usable = g.launch.findIndex((l) => !l.problem);
       showFolder(g.id, Math.max(usable, 0)).catch((e) => setToast(String(e)));
     },
+    remove: (g) => {
+      setOpenId(null);
+      setRemoveId(g.id);
+    },
     toggleFavorite: (g) =>
       void setFavorite(g.id, !actions.stateOf(g).favorite).catch((e) => setToast(String(e))),
     stateOf: (g) => data?.state[g.id] ?? EMPTY_STATE,
@@ -215,7 +224,9 @@ export default function App({ site }: { site?: Site }) {
   };
   const pad = useGamepad({
     back: () => {
-      if (menu) setMenu(null);
+      if (context) setContext(null);
+      else if (menu) setMenu(null);
+      else if (removeId) setRemoveId(null);
       else if (infoId) setInfoId(null);
       else if (banner) setBanner(null);
       else if (editId) setEditId(null);
@@ -273,6 +284,8 @@ export default function App({ site }: { site?: Site }) {
   const openWish = wishes.find((w) => w.id === wishId);
   const openGame = games.find((g) => g.id === openId);
   const editGame = games.find((g) => g.id === editId);
+  const removing = games.find((g) => g.id === removeId);
+  const contextGame = games.find((g) => g.id === context?.id);
   const infoGame = games.find((g) => g.id === infoId);
 
   const lookForUpdate = async () => {
@@ -428,7 +441,15 @@ export default function App({ site }: { site?: Site }) {
         )}
       </nav>
 
-      <main className={browsing || showEmulators || showWishlist || !featured ? "browse" : undefined}>
+      <main
+        className={browsing || showEmulators || showWishlist || !featured ? "browse" : undefined}
+        onContextMenu={(e) => {
+          const id = (e.target as Element).closest<HTMLElement>("[data-game]")?.dataset.game;
+          if (!id) return;
+          e.preventDefault();
+          setContext({ id, x: e.clientX, y: e.clientY });
+        }}
+      >
         {data.error && (
           <p className="notice error">{data.error}. {t("Se muestra la última versión válida.", "Showing the last valid version.")}</p>
         )}
@@ -529,6 +550,29 @@ export default function App({ site }: { site?: Site }) {
         )}
       </main>
 
+      {context && contextGame && (
+        <GameMenu
+          key={`menu:${context.id}`}
+          {...context}
+          game={contextGame}
+          actions={actions}
+          onClose={() => setContext(null)}
+        />
+      )}
+      {removing && (
+        <RemoveDialog
+          key={`remove:${removing.id}`}
+          game={removing}
+          onRemove={() => {
+            setRemoveId(null);
+            removeGame(removing.id).then(
+              () => setToast(`${removing.title} ${t("eliminado de Gameflix", "removed from Gameflix")}`),
+              (e) => setToast(String(e)),
+            );
+          }}
+          onClose={() => setRemoveId(null)}
+        />
+      )}
       {openGame && (
         <Details
           key={`details:${openGame.id}`}

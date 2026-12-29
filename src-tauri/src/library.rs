@@ -98,6 +98,33 @@ pub struct Library {
     pub warnings: Vec<String>,
 }
 
+/// `removed.json`: las fichas eliminadas, con la misma forma que `library.json`.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Removed {
+    pub games: Vec<Value>,
+}
+
+/// Quita un juego del texto de `library.json`. Devuelve el texto nuevo y lo quitado.
+pub fn remove(text: &str, id: &str) -> Result<(String, Vec<Value>), String> {
+    let mut root: Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let mut gone = vec![];
+    if let Some(games) = root["games"].as_array_mut() {
+        games.retain(|game| {
+            let keep = game["id"] != id;
+            if !keep {
+                gone.push(game.clone());
+            }
+            keep
+        });
+    }
+    if gone.is_empty() {
+        return Err(tr!("ese juego ya no está", "that game is gone"));
+    }
+    let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())? + "\n";
+    Ok((text, gone))
+}
+
 /// Un error aquí significa que el archivo entero es inservible. Los fallos de
 /// un juego concreto van a `warnings`.
 pub fn parse(text: &str) -> Result<Library, String> {
@@ -523,6 +550,19 @@ mod tests {
         };
         edits.update(undo, &game());
         assert_eq!(edits, Edits::default());
+    }
+
+    #[test]
+    fn removes_only_the_chosen_game() {
+        let text = r#"{"extra":1,"games":[
+            {"id":"a","title":"A","platform":"pc","launch":{"type":"exe","path":"C:/no/a.exe"}},
+            {"id":"b","title":"B","platform":"steam","launch":{"type":"steam","appId":7}}]}"#;
+        let (left, gone) = remove(text, "a").unwrap();
+        assert!(left.contains("\"extra\": 1"));
+        let lib = parse(&left).unwrap();
+        assert_eq!((lib.games.len(), lib.games[0].id.as_str()), (1, "b"));
+        assert_eq!((gone.len(), gone[0]["title"].as_str()), (1, Some("A")));
+        assert!(remove(&left, "a").is_err());
     }
 
     #[test]

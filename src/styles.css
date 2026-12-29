@@ -172,10 +172,20 @@ img.loading { opacity: 0 !important; }
 .details::backdrop { background: #000b; }
 .details-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .details-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 28px; border-top: 1px solid var(--line); background: #1c1c24; }
-.details-footer .btn { min-width: 150px; justify-content: center; background: #33333f; }
+.details-footer .btn { min-width: 130px; justify-content: center; background: #33333f; }
 .details-footer .btn.primary { background: #fff; }
 .details-footer .btn.danger { background: #c62b30; }
 .space { flex: 1; }
+.remove-ask { padding: 28px; }
+.remove-ask h2 { margin: 0 44px 10px 0; font-size: 22px; overflow-wrap: anywhere; }
+.remove-ask p { margin: 0; color: #c9c9d2; line-height: 1.5; }
+
+.game-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 18px 50px #000b; }
+.game-menu::backdrop { background: none; }
+.game-menu div { display: grid; min-width: 210px; padding: 6px; }
+.game-menu button { padding: 10px 14px; border-radius: 6px; text-align: left; font-size: 15px; }
+.game-menu button:focus-visible { outline: none; background: #33333f; }
+.game-menu .remove { color: #ff9a9b; }
 .close { position: absolute; z-index: 2; top: 14px; right: 14px; background: #000a; }
 
 @media (max-width: 800px) {

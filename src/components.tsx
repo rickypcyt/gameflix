@@ -14,6 +14,8 @@ export interface Actions {
   stop: (game: Game) => void;
   toggleFavorite: (game: Game) => void;
   showFolder: (game: Game) => void;
+  /** Pregunta antes de quitarlo. */
+  remove: (game: Game) => void;
   stateOf: (game: Game) => GameState;
   isRunning: (game: Game) => boolean;
   platform: (id: string) => string;
@@ -504,6 +506,11 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
       <button className="btn" onClick={() => actions.showFolder(game)}>
         {t("Abrir carpeta", "Open folder")}
       </button>
+      {!actions.isRunning(game) && (
+        <button className="btn" onClick={() => actions.remove(game)}>
+          {t("Eliminar", "Remove")}
+        </button>
+      )}
       <span className="space" />
       {game.launch.length === 1 || actions.isRunning(game) ? (
         <PlayButton game={game} actions={actions} />
