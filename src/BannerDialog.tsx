@@ -6,7 +6,7 @@ import { Modal } from "./components";
 const SOURCES: Source[] = ["steam", "microsoft", "nintendo"];
 
 export interface BannerTarget {
-  /** Id del juego, o `platform:<id>` para el panel de una consola. */
+  /** Id del juego. */
   key: string;
   title: string;
   /** Imágenes que ya se conocen. */

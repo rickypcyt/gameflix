@@ -1,4 +1,4 @@
-import { ConsoleArt, ConsoleIcon } from "./Console";
+import { ConsoleIcon } from "./Console";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
@@ -9,9 +9,6 @@ export interface Actions {
   findInfo: (game: Game) => void;
   edit: (game: Game) => void;
   changeBanner: (game: Game) => void;
-  changePanel: (platform: string) => void;
-  /** Imagen elegida para el panel de una plataforma. */
-  panel: (platform: string) => string | undefined;
   play: (game: Game, option?: number) => void;
   stop: (game: Game) => void;
   toggleFavorite: (game: Game) => void;
@@ -86,6 +83,7 @@ const BOXES: Record<string, number> = {
   nds: 1.129,
   "3ds": 1.129,
   gamecube: 0.705,
+  switch: 0.618,
   wii: 0.71,
   wiiu: 0.71,
   ps2: 0.705,
@@ -99,6 +97,10 @@ const BOXES: Record<string, number> = {
   snes: 1.37,
   n64: 1.37,
 };
+
+/** Da a las portadas de una sección la altura de las cajas de su consola. */
+export const boxStyle = (platform: string) =>
+  ({ "--box": BOXES[platform] ?? 2 / 3 }) as CSSProperties;
 
 /** Forma de la portada: la de las cajas de su consola o, si la imagen es otra cosa, la suya. */
 function useBoxRatio(game: { cover: string | null; platform?: string }) {
@@ -165,13 +167,12 @@ function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
   const { favorite } = actions.stateOf(game);
   return (
     <button
-      className="btn round"
+      className="btn"
       aria-pressed={favorite}
-      aria-label={favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
       title={favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
       onClick={() => actions.toggleFavorite(game)}
     >
-      {favorite ? "♥" : "♡"}
+      <span aria-hidden="true">{favorite ? "♥" : "♡"}</span> Favorito
     </button>
   );
 }
@@ -187,7 +188,7 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
   return (
     <div
       className={wide ? "card wide" : "card"}
-      style={wide ? tint(game) : { ...tint(game), aspectRatio: ratio }}
+      style={wide ? tint(game) : ({ ...tint(game), "--ratio": ratio } as CSSProperties)}
       data-game={game.id}
     >
       <button className="card-open" onClick={() => actions.open(game)} aria-label={game.title}>
@@ -257,54 +258,24 @@ export function EmulatorCard(props: {
   );
 }
 
-export function PanelButton({ platform, actions }: { platform: string; actions: Actions }) {
-  const label = `Cambiar el fondo de ${actions.platform(platform)}`;
-  return (
-    <button
-      className="panel-edit"
-      title={label}
-      aria-label={label}
-      onClick={() => actions.changePanel(platform)}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4" />
-        <circle cx="15.5" cy="9" r="1.5" />
-      </svg>
-    </button>
-  );
-}
-
 export function Row(props: {
   title: string;
   games: Game[];
   actions: Actions;
   /** Tarjetas apaisadas con el banner. */
   wide?: boolean;
-  /** Plataforma de la sección, con su logotipo y la imagen de fondo que se le haya puesto. */
+  /** Plataforma de la sección, con su logotipo. */
   platform?: string;
-  onSeeAll?: () => void;
 }) {
-  const { platform, actions } = props;
-  const image = platform && actions.panel(platform);
+  const { platform } = props;
   return (
-    <section
-      className={["row", platform && props.games.length < 3 && "few", image && "with-image"]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      {image && <ConsoleArt image={image} />}
+    <section className="row">
       <header>
         {platform && <ConsoleIcon platform={platform} />}
         <h2>{props.title}</h2>
         <span className="count">{props.games.length}</span>
-        {props.onSeeAll && (
-          <button className="link" onClick={props.onSeeAll}>
-            Ver todo ›
-          </button>
-        )}
-        {platform && <PanelButton platform={platform} actions={actions} />}
       </header>
-      <div className="track">
+      <div className="track" style={platform ? boxStyle(platform) : undefined}>
         {props.games.map((g) => (
           <Card key={g.id} game={g} actions={props.actions} wide={props.wide} />
         ))}
@@ -526,27 +497,30 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
   const problems = game.launch.flatMap((l) => l.problem ?? []);
   const footer = (
     <>
-      {game.launch.length === 1 || actions.isRunning(game) ? (
-        <PlayButton game={game} actions={actions} />
-      ) : (
-        game.launch.map((l, i) => (
-          <button
-            key={i}
-            className={i === 0 ? "btn primary" : "btn"}
-            onClick={() => actions.play(game, i)}
-          >
-            ▶ {l.label}
-          </button>
-        ))
-      )}
       <FavoriteButton game={game} actions={actions} />
-      <span className="space" />
-      <button className="btn" onClick={() => actions.showFolder(game)}>
-        Abrir carpeta
-      </button>
       <button className="btn" onClick={() => actions.edit(game)}>
         Editar
       </button>
+      <button className="btn" onClick={() => actions.showFolder(game)}>
+        Abrir carpeta
+      </button>
+      <span className="space" />
+      {game.launch.length === 1 || actions.isRunning(game) ? (
+        <PlayButton game={game} actions={actions} />
+      ) : (
+        // La principal, la última: queda en la esquina.
+        game.launch
+          .map((l, i) => (
+            <button
+              key={i}
+              className={i === 0 ? "btn primary" : "btn"}
+              onClick={() => actions.play(game, i)}
+            >
+              ▶ {l.label}
+            </button>
+          ))
+          .reverse()
+      )}
     </>
   );
   return (

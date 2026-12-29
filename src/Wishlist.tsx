@@ -92,15 +92,15 @@ export function WishDetails(props: {
       onClose={onClose}
       footer={
         <>
+          <button className="btn" onClick={onRemove}>
+            Quitar de la lista
+          </button>
+          <span className="space" />
           {wish.steamApp !== null && (
             <button className="btn primary" onClick={onStore}>
               Ver en Steam
             </button>
           )}
-          <span className="space" />
-          <button className="btn" onClick={onRemove}>
-            Quitar de la lista
-          </button>
         </>
       }
     >

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { imageUrl } from "./api";
 import { LOGOS } from "./logos";
 
 /** Dibujos propios y esquemáticos de cada máquina, para las que no tienen logotipo. */
@@ -144,14 +143,5 @@ export function ConsoleIcon({ platform }: { platform: string }) {
     <svg className="console" viewBox={logo.viewBox} aria-hidden="true">
       <path className="fill" d={logo.path} />
     </svg>
-  );
-}
-
-/** Imagen de fondo elegida por el usuario para la plataforma. */
-export function ConsoleArt({ image }: { image: string }) {
-  return (
-    <div className="console-art" aria-hidden="true">
-      <img src={imageUrl(image)} alt="" draggable={false} />
-    </div>
   );
 }

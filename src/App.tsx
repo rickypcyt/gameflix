@@ -19,8 +19,8 @@ import {
   type Snapshot,
 } from "./api";
 import { BannerDialog, type BannerTarget } from "./BannerDialog";
-import { Card, Details, EmulatorCard, Hero, NowPlaying, PanelButton, Row, type Actions } from "./components";
-import { ConsoleArt, ConsoleIcon } from "./Console";
+import { boxStyle, Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from "./components";
+import { ConsoleIcon } from "./Console";
 import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
@@ -176,15 +176,6 @@ export default function App({ site }: { site?: Site }) {
         platform: g.platform,
       });
     },
-    changePanel: (id) =>
-      setBanner({
-        key: `platform:${id}`,
-        title: platformName(id, names),
-        known: games.filter((g) => g.platform === id).flatMap((g) => g.hero ?? []),
-        query: "",
-        platform: id,
-      }),
-    panel: (id) => data?.banners[`platform:${id}`],
     play: (g, option) => {
       setOpenId(null);
       // Sin elección explícita, la primera forma de lanzarlo que funcione.
@@ -211,8 +202,6 @@ export default function App({ site }: { site?: Site }) {
     isRunning: (g) => g.id in (data?.running ?? {}),
     platform: (id) => platformName(id, names),
   };
-
-  const currentImage = current && actions.panel(current);
 
   const withGame = (action: (g: Game) => void) => (id: string) => {
     const game = games.find((g) => g.id === id);
@@ -480,15 +469,13 @@ export default function App({ site }: { site?: Site }) {
           </>
         ) : browsing ? (
           <>
-            <h1 className={currentImage ? "page-title with-image" : "page-title"}>
-              {currentImage && <ConsoleArt image={currentImage} />}
+            <h1 className="page-title">
               {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
                 "Resultados"}
               <span className="count">{results.length}</span>
-              {current && <PanelButton platform={current} actions={actions} />}
             </h1>
-            <div className="grid">
+            <div className="track" style={current ? boxStyle(current) : undefined}>
               {results.map((g) => (
                 <Card key={g.id} game={g} actions={actions} />
               ))}
@@ -511,7 +498,6 @@ export default function App({ site }: { site?: Site }) {
                   title={platformName(p, names)}
                   games={games.filter((g) => g.platform === p)}
                   actions={actions}
-                  onSeeAll={() => goTo(p)}
                 />
               ))}
             </div>

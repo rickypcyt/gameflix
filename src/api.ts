@@ -86,7 +86,7 @@ export interface Snapshot {
   games: Game[];
   emulators: Emulator[];
   state: Record<string, GameState>;
-  /** Banners elegidos a mano, por juego o por `platform:<id>`. */
+  /** Banners elegidos a mano, por juego. */
   banners: Record<string, string>;
   wishlist: Wish[];
   /** Juegos abiertos y cuándo empezaron. */

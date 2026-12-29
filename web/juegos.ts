@@ -18,7 +18,7 @@ const GC = "Nintendo_-_GameCube";
 const DS = "Nintendo_-_Nintendo_DS";
 const PS1 = "Sony_-_PlayStation";
 const PS2 = "Sony_-_PlayStation_2";
-const SQUARE = "11_square_images/games_18/";
+const BOX = "05_packshots/games_13/nintendo_switch_8/";
 const WIDE = "10_share_images/games_15/";
 
 type Entry = Pick<Game, "id" | "title" | "platform" | "year" | "developer" | "description" | "genres"> &
@@ -62,11 +62,11 @@ const list: Entry[] = [
     description: "Mario se va de vacaciones y termina limpiando la isla con una mochila de agua." },
   { id: "metroid-prime", title: "Metroid Prime", platform: "gamecube", emulator: "dolphin", year: 2002, developer: "Retro Studios", genres: ["Acción", "Aventura"], hours: 0, ...box(GC, "Metroid Prime (USA)"),
     description: "Samus, en primera persona y sola, explorando un planeta envenenado." },
-  { id: "botw", title: "The Legend of Zelda: Breath of the Wild", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Acción", "Aventura"], hours: 131, ...nintendo(`${SQUARE}wii_u_20/SQ_WiiU_TheLegendOfZeldaBreathOfTheWild_image500w.jpg`, `${WIDE}wiiu_14/SI_WiiU_TheLegendOfZeldaBreathOfTheWild.jpg`),
+  { id: "botw", title: "The Legend of Zelda: Breath of the Wild", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Acción", "Aventura"], hours: 131, ...nintendo(`${BOX}PS_NSwitch_TheLegendOfZeldaBreathOfTheWild_PEGI_image500w.jpg`, `${WIDE}wiiu_14/SI_WiiU_TheLegendOfZeldaBreathOfTheWild.jpg`),
     description: "Si lo ves, puedes llegar. Hyrule entero abierto desde el primer minuto." },
-  { id: "odyssey", title: "Super Mario Odyssey", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Aventura", "Plataformas"], hours: 33, ...nintendo(`${SQUARE}nintendo_switch_5/SQ_NSwitch_SuperMarioOdyssey_Alt01_image500w.jpg`, `${WIDE}nintendo_switch_4/H2x1_NSwitch_SuperMarioOdyssey.jpg`),
+  { id: "odyssey", title: "Super Mario Odyssey", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Aventura", "Plataformas"], hours: 33, ...nintendo(`${BOX}PS_NSwitch_SuperMarioOdyssey_PEGI_image500w.jpg`, `${WIDE}nintendo_switch_4/H2x1_NSwitch_SuperMarioOdyssey.jpg`),
     description: "Una gorra que convierte a Mario en rana, en bala o en tiranosaurio." },
-  { id: "mario-kart-8", title: "Mario Kart 8 Deluxe", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Carreras"], hours: 44, ...nintendo(`${SQUARE}nintendo_switch_5/SQ_NSwitch_MarioKart8Deluxe_image500w.jpg`, `${WIDE}nintendo_switch_4/H2x1_NSwitch_MarioKart8Deluxe.jpg`),
+  { id: "mario-kart-8", title: "Mario Kart 8 Deluxe", platform: "switch", emulator: "ryujinx", year: 2017, developer: "Nintendo", genres: ["Carreras"], hours: 44, ...nintendo(`${BOX}PS_NSwitch_MarioKart8Deluxe_PEGI_image500w.jpg`, `${WIDE}nintendo_switch_4/H2x1_NSwitch_MarioKart8Deluxe.jpg`),
     description: "La forma más rápida de perder amigos: un caparazón azul en la última curva." },
   { id: "nsmb", title: "New Super Mario Bros.", platform: "nds", emulator: "melonds", year: 2006, developer: "Nintendo", genres: ["Plataformas"], hours: 9, ...box(DS, "New Super Mario Bros. (Europe) (En,Fr,De,Es,It)"),
     description: "Mario volvió al 2D, y con un champiñón que lo hace más grande que la pantalla." },

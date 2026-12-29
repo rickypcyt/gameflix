@@ -105,17 +105,25 @@ img.loading { opacity: 0 !important; }
 
 .row { position: relative; z-index: 1; margin-top: 14px; }
 .hero + .row { margin-top: -50px; }
-.row header { display: flex; align-items: baseline; padding: 0 var(--edge); }
+.row header { display: flex; align-items: center; min-height: 34px; padding: 0 var(--edge); }
 .row h2 { font-size: 21px; letter-spacing: -0.2px; }
 .link { margin-left: 14px; color: var(--muted); font-size: 14px; }
-/* Sin carruseles: todos los juegos a la vista, en columnas. */
-.track { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 11vw, 200px), 1fr)); gap: 20px 14px; padding: 16px var(--edge) 22px; }
-.track:has(.wide) { grid-template-columns: repeat(6, 1fr); }
-/* Lo último jugado ocupa como mucho dos filas: debajo está la biblioteca entera. */
-@media (max-width: 1500px) {
-  .track:has(.wide) { grid-template-columns: repeat(4, 1fr); }
-  .track .wide:nth-child(n + 9) { display: none; }
+/* Sin carruseles: todos los juegos a la vista. Todas las secciones comparten las mismas
+   columnas; en cada una las portadas miden lo mismo de alto y el ancho lo pone su forma. */
+.track { --gap: 14px; container-type: inline-size; display: flex; flex-wrap: wrap; gap: 20px var(--gap); padding: 14px var(--edge) 22px; }
+.browse .track { padding: 0; }
+.track .card {
+  --n: 8;
+  --column: calc((100cqw - (var(--n) - 1) * var(--gap)) / var(--n) - 0.1px);
+  width: calc(var(--column) / var(--box, 0.6667) * var(--ratio)); height: calc(var(--column) / var(--box, 0.6667));
 }
+.track .card.wide { --n: 6; width: var(--column); height: auto; }
+@container (max-width: 1400px) { .track .card { --n: 7; } .track .card.wide { --n: 4; } }
+@container (max-width: 1050px) { .track .card { --n: 6; } }
+@container (max-width: 860px) { .track .card { --n: 5; } .track .card.wide { --n: 3; } }
+@container (max-width: 660px) { .track .card { --n: 4; } }
+@container (max-width: 520px) { .track .card { --n: 3; } .track .card.wide { --n: 2; } }
+@container (min-width: 2000px) { .track .card { --n: 10; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 13vw, 200px), 1fr)); gap: 20px 16px; }
 
 .emulators { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 18px; }
@@ -135,8 +143,7 @@ img.loading { opacity: 0 !important; }
 .emulator-cover:nth-child(2) { z-index: 2; rotate: 9deg; right: -4px; scale: 0.9; }
 .emulator-cover:nth-child(3) { z-index: 1; rotate: -9deg; right: 60px; scale: 0.9; }
 
-/* Cada portada tiene la forma de su caja; en una misma fila se apoyan todas abajo. */
-.card { position: relative; align-self: end; content-visibility: auto; }
+.card { position: relative; flex: none; content-visibility: auto; }
 .card.wide { aspect-ratio: 16 / 9; }
 .card.wide .card-fallback { display: none; }
 .card:focus-within { z-index: 3; content-visibility: visible; }
@@ -171,11 +178,16 @@ img.loading { opacity: 0 !important; }
 .details::backdrop { background: #000b; }
 .details-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .details-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 28px; border-top: 1px solid var(--line); background: #1c1c24; }
-.details-footer .btn { background: #33333f; }
-.details-footer .btn.primary { padding: 0 28px; background: #fff; }
+.details-footer .btn { min-width: 150px; justify-content: center; background: #33333f; }
+.details-footer .btn.primary { background: #fff; }
 .details-footer .btn.danger { background: #c62b30; }
 .space { flex: 1; }
 .close { position: absolute; z-index: 2; top: 14px; right: 14px; background: #000a; }
+
+@media (max-width: 800px) {
+  .details-footer .btn { flex: 1 1 130px; min-width: 0; padding: 0 8px; }
+  .space { display: none; }
+}
 
 /* Ficha: banner, portada a la izquierda y los datos al lado. */
 .sheet-banner { position: relative; height: clamp(150px, 26vh, 250px); }
@@ -315,38 +327,18 @@ img.loading { opacity: 0 !important; }
 .browse .now-controls { padding: 18px 0 0; }
 .now + .now .now-stage { min-height: 320px; padding-top: 34px; }
 
-/* Secciones de cada plataforma. Las de uno o dos juegos comparten fila si caben. */
-.platforms { display: flex; flex-wrap: wrap; gap: 14px 40px; padding: 14px var(--edge) 0; }
-.platforms .row { --edge: 0px; flex: 1 1 100%; min-width: 0; margin: 0; }
-.platforms .few { flex-basis: 400px; }
-.platforms .row header { align-items: center; }
+/* Secciones de cada plataforma. */
 .console { flex: none; width: 24px; height: 24px; margin-right: 10px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .console .fill { fill: currentColor; stroke: none; }
 .console .hole { fill: var(--bg); stroke: none; }
-/* Con imagen elegida por el usuario: oscurecida como el banner, para que se lea el texto. */
-.with-image { position: relative; isolation: isolate; }
-.platforms .with-image { --edge: 20px; padding-top: 16px; }
-.console-art { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: 12px; }
-.console-art img { width: 100%; height: 100%; object-fit: cover; }
-.console-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0b0b0fe6, #0b0b0fb3 55%, #0b0b0f80); }
-.panel-edit { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: auto; color: var(--muted); }
-.panel-edit svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .banner-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
 .banner-option { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: var(--bg); }
 .banner-option img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .page-title:has(.console) { display: flex; align-items: center; }
 .page-title > .console { width: 34px; height: 34px; margin-right: 14px; }
-.page-title.with-image { min-height: 150px; align-items: flex-end; padding: 20px 24px; }
 
-/* En ventanas medianas las plataformas ocupan su propia fila. */
+/* Ventanas medianas. */
 @media (max-width: 1100px) {
-  .platforms { gap: 16px; }
-  .platforms .few { flex-basis: 300px; }
-  .track { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 14px; padding-block: 12px 18px; }
-  /* Cinco juegos, como los añadidos recientemente, en una sola fila. */
-  .track:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, 1fr); }
-  .track:has(.wide) { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .track .wide:nth-child(n + 7) { display: none; }
   /* Banner más compacto, para que asome la primera fila de juegos. */
   .hero { padding-bottom: 74px; }
   .hero .made-cover { right: 4%; height: 74%; }

@@ -29,5 +29,4 @@ a.btn.primary { background: var(--accent); color: #fff; }
 }
 @media (max-width: 560px) {
   .intro.hero { height: auto; min-height: 600px; padding-top: 140px; }
-  .track:has(> :nth-child(5):last-child) { grid-template-columns: repeat(3, 1fr); }
 }
