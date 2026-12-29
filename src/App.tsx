@@ -29,7 +29,8 @@ import { ScanDialog } from "./ScanDialog";
 import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
 import { focusFirst, useGamepad } from "./useGamepad";
 import { lang, t } from "./i18n";
-import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
+import { emulatorName, platformName, searchable } from "./format";
+import { platformOrder, sortPlatforms } from "./order";
 
 /** Pestañas que no son una plataforma. */
 const EMULATORS = "#emuladores";
@@ -130,7 +131,10 @@ export default function App({ site }: { site?: Site }) {
   }, [playingIds]);
 
   const names = data?.platforms ?? {};
-  const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
+  // Se decide al abrir: mientras se usa la app, nada cambia de sitio.
+  const ready = data !== null;
+  const order = useMemo(() => (data ? platformOrder(data.games, data.state) : []), [ready]);
+  const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], order);
   // La plataforma elegida puede desaparecer al editar el JSON.
   const current = platform && platforms.includes(platform) ? platform : null;
   const emulatorList = [...(data?.emulators ?? [])]

@@ -143,7 +143,7 @@ img.loading { opacity: 0 !important; }
 .card:focus-within { z-index: 3; content-visibility: visible; }
 .card-open {
   position: absolute; inset: 0; overflow: hidden; border-radius: 10px; text-align: left; box-shadow: 0 4px 14px #0007, inset 0 0 0 1px #ffffff14;
-  background: #121217;
+  background: #000;
 }
 /* Borde por encima de la imagen. */
 .card-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff1a; pointer-events: none; }

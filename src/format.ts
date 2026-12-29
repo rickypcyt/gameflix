@@ -52,19 +52,8 @@ export function emulators(launch: { emulator: string | null }[]) {
 export const emulatorName = (id: string) =>
   EMULATOR_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 
-/** Las plataformas de PC van primero; las demás, por nombre. */
-const FIRST = ["steam", "pc", "epic", "gog"];
-
 export function platformName(id: string, custom: Record<string, string>) {
   return custom[id] ?? PLATFORM_NAMES[id] ?? id.toUpperCase();
-}
-
-export function sortPlatforms(ids: string[], custom: Record<string, string>) {
-  const rank = (id: string) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
-  return [...ids].sort(
-    (a, b) =>
-      rank(a) - rank(b) || platformName(a, custom).localeCompare(platformName(b, custom), lang),
-  );
 }
 
 export function playTime(seconds: number) {

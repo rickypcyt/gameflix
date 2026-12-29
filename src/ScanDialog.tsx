@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { addFolder, addGames, removeFolder, scanGames, type Found, type Scan } from "./api";
 import { Modal } from "./components";
-import { emulatorName, platformName, sortPlatforms } from "./format";
+import { emulatorName, platformName } from "./format";
+import { sortPlatforms } from "./order";
 import { t } from "./i18n";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -43,7 +44,7 @@ export function ScanDialog(props: {
 
   const games = scan?.games ?? [];
   const chosen = games.filter((g) => !isOff(g));
-  const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
+  const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))]);
   const count = (n: number) => `${n} ${n === 1 ? t("juego", "game") : t("juegos", "games")}`;
 
   const add = () => {
