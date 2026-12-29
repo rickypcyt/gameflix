@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addFolder, addGames, removeFolder, scanGames, type Found, type Scan } from "./api";
 import { Modal } from "./components";
 import { emulatorName, platformName, sortPlatforms } from "./format";
+import { t } from "./i18n";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -43,22 +44,22 @@ export function ScanDialog(props: {
   const games = scan?.games ?? [];
   const chosen = games.filter((g) => !isOff(g));
   const platforms = sortPlatforms([...new Set(games.map((g) => g.platform))], names);
-  const count = (n: number) => `${n} ${n === 1 ? "juego" : "juegos"}`;
+  const count = (n: number) => `${n} ${n === 1 ? t("juego", "game") : t("juegos", "games")}`;
 
   const add = () => {
     setBusy(true);
     addGames(chosen.map((g) => [g.key, program(g)])).then(
-      () => onDone(`${count(chosen.length)} en tu biblioteca. Buscando carátulas…`),
+      () => onDone(`${count(chosen.length)} ${t("en tu biblioteca. Buscando carátulas…", "in your library. Finding covers…")}`),
       fail,
     );
   };
 
   return (
-    <Modal label="Buscar mis juegos" onClose={onClose}>
+    <Modal label={t("Buscar mis juegos", "Find my games")} onClose={onClose}>
       <div className="scan" aria-busy={busy}>
-        <h2>Buscar mis juegos</h2>
+        <h2>{t("Buscar mis juegos", "Find my games")}</h2>
         <p className="meta">
-          Se mira en Steam, Epic, GOG y en estas carpetas. No se mueve ni se borra nada.
+          {t("Se mira en Steam, Epic, GOG y en estas carpetas. No se mueve ni se borra nada.", "Looks in Steam, Epic, GOG and these folders. Nothing is moved or deleted.")}
         </p>
         <div className="scan-folders">
           {scan?.usual.map((folder) => (
@@ -70,8 +71,8 @@ export function ScanDialog(props: {
             <span key={folder} className="scan-folder">
               {folder}
               <button
-                title="No buscar aquí"
-                aria-label={`No buscar en ${folder}`}
+                title={t("No buscar aquí", "Don't search here")}
+                aria-label={`${t("No buscar en", "Don't search in")} ${folder}`}
                 disabled={busy}
                 onClick={() => {
                   setBusy(true);
@@ -83,14 +84,19 @@ export function ScanDialog(props: {
             </span>
           ))}
           <button className="btn" disabled={busy} onClick={pickFolder}>
-            Añadir carpeta
+            {t("Añadir carpeta", "Add folder")}
           </button>
         </div>
 
         {!scan ? (
-          !error && <p>Buscando…</p>
+          !error && <p>{t("Buscando…", "Searching…")}</p>
         ) : games.length === 0 ? (
-          <p>No hay juegos nuevos. Si los guardas en otro sitio, añade esa carpeta.</p>
+          <p>
+            {t(
+              "No hay juegos nuevos. Si los guardas en otro sitio, añade esa carpeta.",
+              "No new games. If you keep them somewhere else, add that folder.",
+            )}
+          </p>
         ) : (
           platforms.map((platform) => (
             <section key={platform}>
@@ -112,7 +118,7 @@ export function ScanDialog(props: {
                     {g.choices.length > 1 && (
                       <button
                         className="btn"
-                        title="Cambiar el programa que lo abre"
+                        title={t("Cambiar el programa que lo abre", "Change the program that opens it")}
                         onClick={() =>
                           setChoice((old) => ({
                             ...old,
@@ -133,14 +139,18 @@ export function ScanDialog(props: {
           <ul className="scan-notes">
             {scan.lonely.map((l) => (
               <li key={l.platform}>
-                {count(l.count)} de {platformName(l.platform, names)} sin emulador. Instala{" "}
-                {l.emulators.map(emulatorName).join(" o ")} y vuelve a buscar.
+                {count(l.count)} {t("de", "for")} {platformName(l.platform, names)}{" "}
+                {t("sin emulador. Instala", "without an emulator. Install")}{" "}
+                {l.emulators.map(emulatorName).join(t(" o ", " or "))} {t("y vuelve a buscar.", "and search again.")}
               </li>
             ))}
             {scan.unknown > 0 && (
               <li>
-                {count(scan.unknown)} en .chd de consola desconocida. Ponlos en una carpeta con su nombre,
-                como «PS2».
+                {count(scan.unknown)}{" "}
+                {t(
+                  "en .chd de consola desconocida. Ponlos en una carpeta con su nombre, como «PS2».",
+                  "in .chd from an unknown console. Put them in a folder with its name, like “PS2”.",
+                )}
               </li>
             )}
           </ul>
@@ -152,7 +162,7 @@ export function ScanDialog(props: {
             disabled={busy || chosen.length === 0}
             onClick={add}
           >
-            {busy && scan ? "Un momento…" : `Añadir ${count(chosen.length)}`}
+            {busy && scan ? t("Un momento…", "One moment…") : `${t("Añadir", "Add")} ${count(chosen.length)}`}
           </button>
           {games.length > 1 && (
             <button
@@ -162,7 +172,7 @@ export function ScanDialog(props: {
                 setOff(Object.fromEntries(games.map((g) => [id(g), chosen.length > 0])))
               }
             >
-              {chosen.length > 0 ? "Desmarcar todos" : "Marcar todos"}
+              {chosen.length > 0 ? t("Desmarcar todos", "Unselect all") : t("Marcar todos", "Select all")}
             </button>
           )}
           {error && <p className="problem">{error}</p>}

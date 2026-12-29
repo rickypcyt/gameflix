@@ -1,5 +1,6 @@
 //! Lanzamiento de juegos y detección de cuándo se cierran.
 
+use crate::lang::tr;
 use crate::library::{Launch, Library, resolve};
 use std::collections::HashSet;
 use std::os::windows::process::CommandExt;
@@ -48,7 +49,7 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
         if path.is_file() {
             Ok(path)
         } else {
-            Err(format!("No se encuentra {what}: {}", path.display()))
+            Err(tr!("No se encuentra {what}: {}", "Could not find {what}: {}", path.display()))
         }
     };
 
@@ -66,7 +67,7 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
             track_dir,
             ..
         } => {
-            let exe = existing("el exe", path)?;
+            let exe = existing(&tr!("el exe", "the exe"), path)?;
             let cwd = cwd
                 .as_ref()
                 .map(|c| resolve(data, c))
@@ -86,9 +87,9 @@ pub fn start(lib: &Library, data: &Path, launch: &Launch) -> Result<Tracker, Str
             let emu = lib
                 .emulators
                 .get(emulator)
-                .ok_or_else(|| format!("Emulador sin configurar: {emulator}"))?;
-            let exe = existing("el emulador", &emu.exe)?;
-            let rom = win(&existing("la ROM", rom)?);
+                .ok_or_else(|| tr!("Emulador sin configurar: {emulator}", "Emulator not set up: {emulator}"))?;
+            let exe = existing(&tr!("el emulador", "the emulator"), &emu.exe)?;
+            let rom = win(&existing(&tr!("la ROM", "the ROM"), rom)?);
             let args: Vec<_> = emu.args.iter().map(|a| a.replace("{rom}", &rom)).collect();
             let tracker = Tracker::new(Target::Emulator(exe.clone()))?;
             shell_open(&win(&exe), &args, exe.parent(), false)?;
@@ -111,7 +112,7 @@ pub fn show_folder(data: &Path, steam: Option<&Path>, launch: &Launch) -> Result
         Some(file) => explorer.raw_arg(format!("/select,\"{}\"", win(&file))),
         None => explorer.raw_arg(format!("\"{}\"", win(&folder))),
     };
-    explorer.spawn().map(drop).map_err(|e| format!("No se pudo abrir la carpeta: {e}"))
+    explorer.spawn().map(drop).map_err(|e| tr!("No se pudo abrir la carpeta: {e}", "Could not open the folder: {e}"))
 }
 
 /// Carpeta del juego y, si existe, el archivo que se abre al jugar.
@@ -121,7 +122,7 @@ fn place(data: &Path, steam: Option<&Path>, launch: &Launch) -> Result<(PathBuf,
             return steam
                 .and_then(|s| crate::scan::steam_dir(s, *app_id))
                 .map(|dir| (dir, None))
-                .ok_or_else(|| "Este juego no está instalado en Steam".into());
+                .ok_or_else(|| tr!("Este juego no está instalado en Steam", "This game is not installed on Steam"));
         }
         // El exe es el de un launcher como Epic: el juego está en la otra carpeta.
         Launch::Exe { track_dir: Some(dir), .. } if resolve(data, dir).is_dir() => {
@@ -131,17 +132,17 @@ fn place(data: &Path, steam: Option<&Path>, launch: &Launch) -> Result<(PathBuf,
         Launch::Emulator { rom, .. } => resolve(data, rom),
     };
     let folder = file.parent().filter(|d| d.is_dir()).map(Path::to_owned);
-    let folder = folder.ok_or_else(|| format!("No se encuentra la carpeta de {}", file.display()))?;
+    let folder = folder.ok_or_else(|| tr!("No se encuentra la carpeta de {}", "Could not find the folder of {}", file.display()))?;
     let file = file.exists().then_some(file);
     Ok((folder, file))
 }
 
 /// Abre un emulador sin ningún juego.
 pub fn open_emulator(lib: &Library, data: &Path, id: &str) -> Result<(), String> {
-    let emu = lib.emulators.get(id).ok_or("Ese emulador ya no está en la biblioteca")?;
+    let emu = lib.emulators.get(id).ok_or_else(|| tr!("Ese emulador ya no está en la biblioteca", "That emulator is no longer in the library"))?;
     let exe = resolve(data, &emu.exe);
     if !exe.is_file() {
-        return Err(format!("No se encuentra el emulador: {}", exe.display()));
+        return Err(tr!("No se encuentra el emulador: {}", "Could not find the emulator: {}", exe.display()));
     }
     shell_open(&win(&exe), &emu.open_args, exe.parent(), false)
 }
@@ -150,7 +151,7 @@ impl Tracker {
     fn new(target: Target) -> Result<Self, String> {
         let mut t = Self {
             target,
-            system: System::new().map_err(|e| format!("No se pueden consultar los procesos: {e}"))?,
+            system: System::new().map_err(|e| tr!("No se pueden consultar los procesos: {e}", "Could not read the running processes: {e}"))?,
             already_running: HashSet::new(),
         };
         t.refresh();
@@ -383,9 +384,9 @@ fn shell_open(file: &str, args: &[String], cwd: Option<&Path>, admin: bool) -> R
     } as isize;
     match code {
         33.. => Ok(()),
-        5 => Err("Windows denegó el acceso o cancelaste el permiso".into()),
-        31 => Err(format!("No hay ningún programa que abra {file}")),
-        n => Err(format!("Windows no pudo abrir {file} (código {n})")),
+        5 => Err(tr!("Windows denegó el acceso o cancelaste el permiso", "Windows denied access or you cancelled the prompt")),
+        31 => Err(tr!("No hay ningún programa que abra {file}", "No program can open {file}")),
+        n => Err(tr!("Windows no pudo abrir {file} (código {n})", "Windows could not open {file} (code {n})")),
     }
 }
 

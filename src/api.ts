@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { genreName, type Lang } from "./i18n";
 
 export interface LaunchOption {
   label: string;
@@ -121,7 +122,18 @@ export const addFolder = () => invoke<boolean>("add_folder");
 export const removeFolder = (folder: string) => invoke<void>("remove_folder", { folder });
 /** Parejas de `key` y posición en `choices`. */
 export const addGames = (picks: [number, number][]) => invoke<void>("add_games", { picks });
-export const getSnapshot = () => invoke<Snapshot>("snapshot");
+export const getLanguage = () => invoke<Lang>("language");
+export const setLanguage = (code: Lang) => invoke<void>("set_language", { code });
+const inLanguage = <T extends { genres?: string[] }>(info: T): T =>
+  info.genres ? { ...info, genres: [...new Set(info.genres.map(genreName))] } : info;
+export async function getSnapshot(): Promise<Snapshot> {
+  const data = await invoke<Snapshot>("snapshot");
+  return {
+    ...data,
+    games: data.games.map(inLanguage),
+    wishlist: data.wishlist.map((w) => ({ ...w, meta: inLanguage(w.meta) })),
+  };
+}
 export const play = (id: string, option: number) => invoke<void>("play", { id, option });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const showFolder = (id: string, option: number) =>

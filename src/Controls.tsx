@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Game } from "./api";
+import { t } from "./i18n";
 
 type Family = "gc" | "switch" | "ps" | "3ds" | "xbox" | "plain";
 
@@ -29,9 +30,26 @@ const PS_SHAPES: Record<string, ReactNode> = {
   "△": <path d="M24 13.5 34 31H14Z" stroke="#4fd6b4" />,
 };
 
+/** En `library.json` los botones se llaman siempre en español. */
+const ENGLISH: Record<string, string> = {
+  cruceta: "D-pad",
+  stick: "Stick",
+  "stick izquierdo": "Left stick",
+  "stick derecho": "Right stick",
+  "pulsar stick izquierdo": "Press left stick",
+  "pulsar stick derecho": "Press right stick",
+  "pantalla táctil": "Touch screen",
+  agitar: "Shake",
+  menú: "Menu",
+  vista: "View",
+  ratón: "Mouse",
+  "clic derecho": "Right click",
+};
+const inputName = (name: string) => t(name, ENGLISH[name.toLowerCase()] ?? name);
+
 function Svg({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <svg className="pad-button" viewBox={wide ? "0 0 64 48" : "0 0 48 48"} role="img" aria-label={label}>
+    <svg className="pad-button" viewBox={wide ? "0 0 64 48" : "0 0 48 48"} role="img" aria-label={inputName(label)}>
       {children}
     </svg>
   );
@@ -174,9 +192,9 @@ function buttonIcon(name: string, family: Family): ReactNode {
 }
 
 const KEYS: Record<string, [string, string]> = {
-  Espacio: ["Espacio", "space"],
+  Espacio: [t("Espacio", "Space"), "space"],
   Enter: ["Enter ↵", "mid"],
-  Retroceso: ["⟵ Borrar", "mid"],
+  Retroceso: [t("⟵ Borrar", "⟵ Back"), "mid"],
   Shift: ["⇧ Shift", "mid"],
   "Shift izq.": ["⇧ Shift", "mid"],
   Escape: ["Esc", ""],
@@ -237,7 +255,7 @@ export function Controls({ game }: { game: Game }) {
               <span className="output">{c.icon}</span>
             </>
           )}
-          <span className="does">{c.does || (c.button.length > 2 ? c.button : `Botón ${c.button}`)}</span>
+          <span className="does">{c.does || (c.button.length > 2 ? inputName(c.button) : t(`Botón ${c.button}`, `${c.button} button`))}</span>
         </li>
       ))}
     </ul>
@@ -247,7 +265,7 @@ export function Controls({ game }: { game: Game }) {
       {list(main, "binds")}
       {rest.length > 0 && (
         <>
-          <h2>Otros botones</h2>
+          <h2>{t("Otros botones", "Other buttons")}</h2>
           {list(rest, "binds small")}
         </>
       )}

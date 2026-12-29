@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { t } from "./i18n";
 
 /** Menú de la barra de arriba: muestra lo elegido y deja quitarlo. */
 export function Picker(props: {
@@ -37,7 +38,7 @@ export function Picker(props: {
         </svg>
       </button>
       {value && (
-        <button className="picker-clear" aria-label={`Quitar ${label}`} onClick={() => onChange("")}>
+        <button className="picker-clear" aria-label={`${t("Quitar", "Clear")} ${label}`} onClick={() => onChange("")}>
           ✕
         </button>
       )}

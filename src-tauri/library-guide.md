@@ -10,6 +10,7 @@ Esta carpeta contiene la biblioteca del launcher Gameflix.
 - `banners.json`: banners elegidos a mano para los juegos. Solo lo escribe la app: **no lo edites**.
 - `wishlist.json`: lista de deseos. Solo lo escribe la app: **no lo edites**.
 - `folders.json`: carpetas donde la app busca juegos. Solo lo escribe la app: **no lo edites**.
+- `language.txt`: idioma de la app, `es` o `en`. Se cambia con el botón ES/EN de arriba.
 - `library.last-good.json`: última versión válida, la escribe la app. Sirve para recuperar una edición fallida.
 
 En la pestaña Emuladores, la app abre cada emulador de `emulators` sin juego (`exe` sin `args`). Si necesita argumentos para eso, ponlos en `openArgs`.

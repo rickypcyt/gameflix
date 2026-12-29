@@ -1,5 +1,6 @@
 //! Busca juegos instalados, juegos sueltos, ROMs y emuladores. Solo lee.
 
+use crate::lang::tr;
 use crate::library::{self, Launch, Library};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -471,6 +472,10 @@ enum Rom {
     No,
 }
 
+fn encrypted() -> String {
+    tr!("Está cifrada: el emulador no la podrá abrir", "It is encrypted: the emulator won't be able to open it")
+}
+
 fn identify(path: &Path, name: &str) -> Rom {
     let lower = name.to_lowercase();
     let extension = lower.rsplit_once('.').map_or("", |(_, e)| e);
@@ -493,9 +498,12 @@ fn identify(path: &Path, name: &str) -> Rom {
         "3ds" | "cci" | "cxi" => Rom::Game {
             platform: "3ds",
             doubt: if is_encrypted_3ds(path) {
-                Some("Está cifrada: el emulador no la podrá abrir".into())
+                Some(encrypted())
             } else if extension == "3ds" {
-                Some("Si el emulador no la abre, cambia .3ds por .cci en su nombre".into())
+                Some(tr!(
+                    "Si el emulador no la abre, cambia .3ds por .cci en su nombre",
+                    "If the emulator won't open it, change .3ds to .cci in its name"
+                ))
             } else {
                 None
             },
@@ -630,7 +638,7 @@ impl Finds {
             platform: "pc".into(),
             place: slashes(&dir.path),
             choices: ranked.iter().take(6).map(|(_, path)| slashes(path)).collect(),
-            doubt: unsure.then(|| "Hay varios programas: comprueba que es el del juego".into()),
+            doubt: unsure.then(|| tr!("Hay varios programas: comprueba que es el del juego", "There are several programs: check this is the game's")),
             broken: false,
             launch: vec![],
             id: None,
@@ -940,7 +948,7 @@ fn finish(finds: Finds, lib: &Library, data: &Path) -> Scan {
                 let mut l = json!({"type": "emulator", "emulator": emulator, "rom": slashes(path)});
                 if several {
                     let file = path.file_stem().unwrap_or_default().to_string_lossy();
-                    l["label"] = disc.map_or(file.into_owned(), |n| format!("Disco {n}")).into();
+                    l["label"] = disc.map_or(file.into_owned(), |n| tr!("Disco {n}", "Disc {n}")).into();
                 }
                 l
             })
@@ -952,7 +960,7 @@ fn finish(finds: Finds, lib: &Library, data: &Path) -> Scan {
             platform,
             place: slashes(&files[0].0),
             choices: vec![],
-            broken: doubt.as_ref().is_some_and(|d| d.starts_with("Está cifrada")),
+            broken: doubt == Some(encrypted()),
             doubt,
             launch,
             id: None,
@@ -968,14 +976,18 @@ fn finish(finds: Finds, lib: &Library, data: &Path) -> Scan {
     scan
 }
 
+fn wrong_format(what: &str) -> String {
+    tr!("{what} no tiene el formato esperado", "{what} is not in the expected format")
+}
+
 /// Añade lo elegido al texto de `library.json` sin tocar lo que ya había.
 /// `picks` son parejas de fila y programa elegido.
 pub fn add(text: &str, data: &Path, scan: &Scan, picks: &[(usize, usize)]) -> Result<String, String> {
     let mut root: Value =
         serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
-    let object = root.as_object_mut().ok_or("library.json no tiene el formato esperado")?;
+    let object = root.as_object_mut().ok_or_else(|| wrong_format("library.json"))?;
     let emulators = object.entry("emulators").or_insert_with(|| json!({}));
-    let emulators = emulators.as_object_mut().ok_or("\"emulators\" no tiene el formato esperado")?;
+    let emulators = emulators.as_object_mut().ok_or_else(|| wrong_format("\"emulators\""))?;
     let used: HashSet<_> = picks
         .iter()
         .filter_map(|&(key, _)| scan.games.get(key))
@@ -996,11 +1008,11 @@ pub fn add(text: &str, data: &Path, scan: &Scan, picks: &[(usize, usize)]) -> Re
         }
     }
     let games = object.entry("games").or_insert_with(|| json!([]));
-    let games = games.as_array_mut().ok_or("\"games\" no tiene el formato esperado")?;
+    let games = games.as_array_mut().ok_or_else(|| wrong_format("\"games\""))?;
     let mut ids: HashSet<String> =
         games.iter().filter_map(|g| g["id"].as_str().map(str::to_owned)).collect();
     for &(key, choice) in picks {
-        let game = scan.games.get(key).ok_or("Esa búsqueda ya no vale: vuelve a buscar")?;
+        let game = scan.games.get(key).ok_or_else(|| tr!("Esa búsqueda ya no vale: vuelve a buscar", "That search is out of date: search again"))?;
         let launch = match game.choices.get(choice).or(game.choices.first()) {
             Some(exe) => vec![json!({"type": "exe", "path": exe})],
             None => game.launch.clone(),

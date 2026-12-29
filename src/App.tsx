@@ -9,6 +9,7 @@ import {
   openSteamPage,
   play,
   removeWish,
+  setLanguage,
   setFavorite,
   showFolder,
   stop,
@@ -27,6 +28,7 @@ import { InfoDialog } from "./InfoDialog";
 import { ScanDialog } from "./ScanDialog";
 import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
 import { focusFirst, useGamepad } from "./useGamepad";
+import { lang, t } from "./i18n";
 import { emulatorName, platformName, searchable, sortPlatforms } from "./format";
 
 /** Pestañas que no son una plataforma. */
@@ -35,7 +37,7 @@ const WISHLIST = "#deseos";
 
 const MINUTE = 60_000;
 const EMPTY_STATE = { favorite: false, playSeconds: 0, lastPlayed: null, added: null };
-const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, "es", { numeric: true });
+const byTitle = (a: Game, b: Game) => a.title.localeCompare(b.title, lang, { numeric: true });
 
 /** Lo que cambia en la página web, que es esta misma interfaz con datos de ejemplo. */
 interface Site {
@@ -181,14 +183,14 @@ export default function App({ site }: { site?: Site }) {
       // Sin elección explícita, la primera forma de lanzarlo que funcione.
       const usable = g.launch.findIndex((l) => !l.problem);
       play(g.id, option ?? Math.max(usable, 0)).then(
-        () => setToast(`Abriendo ${g.title}…`),
+        () => setToast(`${t("Abriendo", "Opening")} ${g.title}…`),
         (e) => setToast(String(e)),
       );
     },
     stop: (g) => {
-      setToast(`Cerrando ${g.title}…`);
+      setToast(`${t("Cerrando", "Closing")} ${g.title}…`);
       stop(g.id).then(
-        () => setToast(`${g.title} cerrado`),
+        () => setToast(`${g.title} ${t("cerrado", "closed")}`),
         (e) => setToast(String(e)),
       );
     },
@@ -233,7 +235,7 @@ export default function App({ site }: { site?: Site }) {
     fullscreen: () => void toggleFullscreen().catch((e) => setToast(String(e))),
   });
 
-  if (!data) return <main className="empty">{toast ?? "Cargando…"}</main>;
+  if (!data) return <main className="empty">{toast ?? t("Cargando…", "Loading…")}</main>;
 
   const recent = games
     .filter((g) => actions.stateOf(g).lastPlayed)
@@ -250,7 +252,7 @@ export default function App({ site }: { site?: Site }) {
 
   const inPlatform = games.filter((g) => !current || g.platform === current);
   const genres = [...new Set(inPlatform.flatMap((g) => g.genres))].sort((a, b) =>
-    a.localeCompare(b, "es"),
+    a.localeCompare(b, lang),
   );
   const activeGenre = genres.includes(genre) ? genre : "";
   const words = searchable(query).split(/\s+/).filter(Boolean);
@@ -276,13 +278,13 @@ export default function App({ site }: { site?: Site }) {
       setUpdate(preparing ? null : version);
       setToast(
         preparing
-          ? "Se está preparando una versión nueva: estará en unos minutos"
+          ? t("Se está preparando una versión nueva: estará en unos minutos", "A new version is being prepared: it will be ready in a few minutes")
           : version
-            ? `Hay una versión nueva: ${version}`
-            : `Ya tienes la última versión (${await getVersion()})`,
+            ? `${t("Hay una versión nueva", "There is a new version")}: ${version}`
+            : `${t("Ya tienes la última versión", "You have the latest version")} (${await getVersion()})`,
       );
     } catch (e) {
-      setToast(`No se pudo buscar actualizaciones: ${e}`);
+      setToast(`${t("No se pudo buscar actualizaciones", "Could not check for updates")}: ${e}`);
     } finally {
       setChecking(false);
     }
@@ -304,10 +306,10 @@ export default function App({ site }: { site?: Site }) {
         </button>
         <div className="tabs">
           <button className="tab" aria-current={atHome} onClick={() => goTo(null)}>
-            Inicio
+            {t("Inicio", "Home")}
           </button>
           <Picker
-            label="Plataformas"
+            label={t("Plataformas", "Platforms")}
             options={platforms.map((p) => ({
               id: p,
               name: platformName(p, names),
@@ -321,7 +323,7 @@ export default function App({ site }: { site?: Site }) {
           />
           {genres.length > 0 && (
             <Picker
-              label="Géneros"
+              label={t("Géneros", "Genres")}
               options={genres.map((name) => ({
                 id: name,
                 name,
@@ -338,11 +340,11 @@ export default function App({ site }: { site?: Site }) {
           )}
           {emulatorList.length > 0 && (
             <button className="tab" aria-current={showEmulators} onClick={() => goTo(EMULATORS)}>
-              Emuladores
+              {t("Emuladores", "Emulators")}
             </button>
           )}
           <button className="tab" aria-current={showWishlist} onClick={() => goTo(WISHLIST)}>
-            Deseos
+            {t("Deseos", "Wishlist")}
           </button>
         </div>
         <label className="search">
@@ -357,16 +359,16 @@ export default function App({ site }: { site?: Site }) {
           </svg>
           <input
             type="search"
-            placeholder="Buscar"
-            aria-label="Buscar juegos"
+            placeholder={t("Buscar", "Search")}
+            aria-label={t("Buscar juegos", "Search games")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         <button
           className="icon-button"
-          title="Añadir juegos"
-          aria-label="Añadir juegos"
+          title={t("Añadir juegos", "Add games")}
+          aria-label={t("Añadir juegos", "Add games")}
           onClick={() => setScanning(true)}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -379,19 +381,32 @@ export default function App({ site }: { site?: Site }) {
             />
           </svg>
         </button>
+        <button
+          className="icon-button language"
+          title={t("Switch to English", "Cambiar a español")}
+          aria-label={t("Switch to English", "Cambiar a español")}
+          onClick={() =>
+            setLanguage(lang === "en" ? "es" : "en").then(
+              () => location.reload(),
+              (e) => setToast(String(e)),
+            )
+          }
+        >
+          {lang.toUpperCase()}
+        </button>
         {site ? (
           <a className="update" href={site.download}>
-            Descargar
+            {t("Descargar", "Download")}
           </a>
         ) : update ? (
           <button className="update" disabled={updating} onClick={runUpdate}>
-            {updating ? "Actualizando…" : `Actualizar a ${update}`}
+            {updating ? t("Actualizando…", "Updating…") : `${t("Actualizar a", "Update to")} ${update}`}
           </button>
         ) : (
           <button
             className="icon-button"
-            title="Buscar actualizaciones"
-            aria-label="Buscar actualizaciones"
+            title={t("Buscar actualizaciones", "Check for updates")}
+            aria-label={t("Buscar actualizaciones", "Check for updates")}
             aria-busy={checking}
             disabled={checking}
             onClick={lookForUpdate}
@@ -412,11 +427,11 @@ export default function App({ site }: { site?: Site }) {
 
       <main className={browsing || showEmulators || showWishlist || !featured ? "browse" : undefined}>
         {data.error && (
-          <p className="notice error">{data.error}. Se muestra la última versión válida.</p>
+          <p className="notice error">{data.error}. {t("Se muestra la última versión válida.", "Showing the last valid version.")}</p>
         )}
         {data.warnings.length > 0 && (
           <details className="notice">
-            <summary>{data.warnings.length} aviso(s) en library.json</summary>
+            <summary>{data.warnings.length} {t("aviso(s) en", "warning(s) in")} library.json</summary>
             <ul>
               {data.warnings.map((w, i) => (
                 <li key={i}>{w}</li>
@@ -439,16 +454,21 @@ export default function App({ site }: { site?: Site }) {
           />
         ) : !featured ? (
           <div className="empty">
-            <h1>Tu biblioteca está vacía</h1>
-            <p>Gameflix busca en Steam, Epic, GOG y en tus carpetas de juegos y ROMs.</p>
+            <h1>{t("Tu biblioteca está vacía", "Your library is empty")}</h1>
+            <p>
+              {t(
+                "Gameflix busca en Steam, Epic, GOG y en tus carpetas de juegos y ROMs.",
+                "Gameflix looks in Steam, Epic, GOG and your game and ROM folders.",
+              )}
+            </p>
             <button className="btn primary" onClick={() => setScanning(true)}>
-              Buscar mis juegos
+              {t("Buscar mis juegos", "Find my games")}
             </button>
           </div>
         ) : showEmulators ? (
           <>
             <h1 className="page-title">
-              Emuladores
+              {t("Emuladores", "Emulators")}
               <span className="count">{emulatorList.length}</span>
             </h1>
             <div className="emulators">
@@ -459,7 +479,7 @@ export default function App({ site }: { site?: Site }) {
                   platform={actions.platform}
                   onOpen={() =>
                     openEmulator(e.emulator.id).then(
-                      () => setToast(`Abriendo ${emulatorName(e.emulator.id)}…`),
+                      () => setToast(`${t("Abriendo", "Opening")} ${emulatorName(e.emulator.id)}…`),
                       (error) => setToast(String(error)),
                     )
                   }
@@ -472,7 +492,7 @@ export default function App({ site }: { site?: Site }) {
             <h1 className="page-title">
               {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
-                "Resultados"}
+                t("Resultados", "Results")}
               <span className="count">{results.length}</span>
             </h1>
             <div className="track">
@@ -480,16 +500,16 @@ export default function App({ site }: { site?: Site }) {
                 <Card key={g.id} game={g} actions={actions} grouped={current !== null} />
               ))}
             </div>
-            {results.length === 0 && <p className="meta">Ningún juego coincide.</p>}
+            {results.length === 0 && <p className="meta">{t("Ningún juego coincide.", "No games match.")}</p>}
           </>
         ) : (
           <>
             {playing.length === 0 && (site?.intro ?? <Hero game={featured} actions={actions} />)}
             {recent.length > 0 && (
-              <Row title="Seguir jugando" games={recent.slice(0, 12)} actions={actions} wide />
+              <Row title={t("Seguir jugando", "Continue playing")} games={recent.slice(0, 12)} actions={actions} wide />
             )}
-            <Row title="Añadidos recientemente" games={newest} actions={actions} />
-            {favorites.length > 0 && <Row title="Favoritos" games={favorites} actions={actions} />}
+            <Row title={t("Añadidos recientemente", "Recently added")} games={newest} actions={actions} />
+            {favorites.length > 0 && <Row title={t("Favoritos", "Favorites")} games={favorites} actions={actions} />}
             <div className="platforms">
               {platforms.map((p) => (
                 <Row
@@ -573,7 +593,7 @@ export default function App({ site }: { site?: Site }) {
             removeWish(openWish.id).then(
               () => {
                 setWishId(null);
-                setToast(`${openWish.title} ya no está en tu lista`);
+                setToast(`${openWish.title} ${t("ya no está en tu lista", "is no longer on your list")}`);
               },
               (e) => setToast(String(e)),
             )
@@ -585,8 +605,8 @@ export default function App({ site }: { site?: Site }) {
       {pad && (
         <footer className="hints">
           {(pad === "playstation"
-            ? [["✕", "Elegir"], ["○", "Volver"], ["□", "Jugar"], ["△", "Favorito"], ["L1 R1", "Sección"]]
-            : [["A", "Elegir"], ["B", "Volver"], ["X", "Jugar"], ["Y", "Favorito"], ["LB RB", "Sección"]]
+            ? [["✕", t("Elegir", "Select")], ["○", t("Volver", "Back")], ["□", t("Jugar", "Play")], ["△", t("Favorito", "Favorite")], ["L1 R1", t("Sección", "Section")]]
+            : [["A", t("Elegir", "Select")], ["B", t("Volver", "Back")], ["X", t("Jugar", "Play")], ["Y", t("Favorito", "Favorite")], ["LB RB", t("Sección", "Section")]]
           ).map(([key, text]) => (
             <span key={key}>
               <b>{key}</b> {text}

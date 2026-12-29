@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { chooseCoverFile, editInfo, resetEdits, type Edits, type Game } from "./api";
 import { Banner, Img, Modal, type Actions } from "./components";
+import { t } from "./i18n";
 
 type Field = "title" | "year" | "developer" | "genres" | "description";
 
@@ -31,7 +32,7 @@ export function EditDialog(props: {
     const changes: Edits = { ...rest };
     if (year !== undefined) changes.year = Number(year);
     if (genres !== undefined) changes.genres = list(genres);
-    run(editInfo(game.id, changes), () => onDone("Cambios guardados"));
+    run(editInfo(game.id, changes), () => onDone(t("Cambios guardados", "Changes saved")));
   };
 
   const field = (name: Field, value: string) => ({
@@ -41,9 +42,9 @@ export function EditDialog(props: {
   });
 
   return (
-    <Modal label={`Editar ${game.title}`} onClose={onClose}>
+    <Modal label={`${t("Editar", "Edit")} ${game.title}`} onClose={onClose}>
       <form className="edit" onSubmit={submit}>
-        <h2>Editar {game.title}</h2>
+        <h2>{t("Editar", "Edit")} {game.title}</h2>
         <div className="edit-images">
           <div className="edit-cover">
             <Img className="cover-image" src={game.cover} />
@@ -53,13 +54,13 @@ export function EditDialog(props: {
           </div>
           <div className="buttons">
             <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>
-              Carátula de mi PC
+              {t("Carátula de mi PC", "Cover from my PC")}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => actions.findInfo(game)}>
-              Buscar carátula y datos
+              {t("Buscar carátula y datos", "Find cover and info")}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => actions.changeBanner(game)}>
-              Cambiar banner
+              {t("Cambiar banner", "Change banner")}
             </button>
           </div>
         </div>
@@ -75,37 +76,37 @@ export function EditDialog(props: {
           }}
         />
         <label className="wide">
-          Título
+          {t("Título", "Title")}
           <input required {...field("title", game.title)} />
         </label>
         <label>
-          Año
+          {t("Año", "Year")}
           <input type="number" min={1950} max={2100} {...field("year", String(game.year ?? ""))} />
         </label>
         <label>
-          Desarrollador
+          {t("Desarrollador", "Developer")}
           <input {...field("developer", game.developer ?? "")} />
         </label>
         <label className="wide">
-          Géneros, separados por comas
+          {t("Géneros, separados por comas", "Genres, separated by commas")}
           <input {...field("genres", game.genres.join(", "))} />
         </label>
         <label className="wide">
-          Descripción
+          {t("Descripción", "Description")}
           <textarea rows={5} {...field("description", game.description ?? "")} />
         </label>
         <div className="buttons edit-save">
           <button className="btn primary" disabled={busy}>
-            Guardar
+            {t("Guardar", "Save")}
           </button>
           {game.edited && (
             <button
               type="button"
               className="btn"
               disabled={busy}
-              onClick={() => run(resetEdits(game.id), () => onDone("Textos originales restaurados"))}
+              onClick={() => run(resetEdits(game.id), () => onDone(t("Textos originales restaurados", "Original texts restored")))}
             >
-              Volver a los textos originales
+              {t("Volver a los textos originales", "Back to the original texts")}
             </button>
           )}
           {error && <p className="problem">{error}</p>}

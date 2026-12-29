@@ -1,6 +1,7 @@
 // Hace de Windows: responde a la interfaz lo que respondería la app, sin salir del navegador.
 // Nada se guarda: al recargar, el demo empieza de cero.
 import type { Candidate, Edits, GameState, Price, Snapshot } from "../src/api";
+import { lang, t } from "../src/i18n";
 import { FOUND, GAMES, HOURS, steamArt, WISHES } from "./juegos";
 
 const DAY = 86_400_000;
@@ -39,7 +40,7 @@ const data: Snapshot = {
   warnings: [],
   error: null,
 };
-let folders = ["D:\\Juegos", "D:\\ROMs"];
+let folders = [t("D:\\Juegos", "D:\\Games"), "D:\\ROMs"];
 
 const listeners = new Set<number>();
 const callbacks = new Map<number, (event: unknown) => void>();
@@ -51,7 +52,7 @@ const edit = (id: string, changes: object) => {
 };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const only = (what: string) => {
-  throw `${what} en tu PC. Esto es el demo`;
+  throw `${what} ${t("en tu PC. Esto es el demo", "on your PC. This is the demo")}`;
 };
 /** En la app, los archivos llegan como bytes y la clave en una cabecera. */
 const picture = (bytes: Uint8Array<ArrayBuffer>) => URL.createObjectURL(new Blob([bytes]));
@@ -64,7 +65,7 @@ const ask = async (path: string) => {
   return answer.json();
 };
 const dollars = (amount: string) =>
-  Number(amount).toLocaleString("es", { style: "currency", currency: "USD" });
+  Number(amount).toLocaleString(lang, { style: "currency", currency: "USD" });
 
 async function price(app: number): Promise<Price | null> {
   const [deal] = await ask(`deals?storeID=1&steamAppID=${app}`);
@@ -99,6 +100,8 @@ async function searchSteam(title: string): Promise<Candidate[]> {
 
 type Args = any;
 const commands: Record<string, (args: Args, options?: Args) => unknown> = {
+  language: () => lang,
+  set_language: ({ code }) => localStorage.setItem("idioma", code),
   snapshot: () => structuredClone(data),
   play: ({ id }) => {
     data.running = { [id]: Date.now() };
@@ -108,8 +111,8 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
     state[id].playSeconds += (Date.now() - data.running[id]) / 1000;
     data.running = {};
   },
-  show_folder: () => only("La carpeta se abre"),
-  open_emulator: () => only("El emulador se abre"),
+  show_folder: () => only(t("La carpeta se abre", "The folder opens")),
+  open_emulator: () => only(t("El emulador se abre", "The emulator opens")),
   set_favorite: ({ id, favorite }) => void (state[id].favorite = favorite),
   scan_games: async () => {
     await wait(1100);
@@ -120,7 +123,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
     );
     return { games, lonely: [], unknown: 0, folders, usual: [] };
   },
-  add_folder: () => only("Las carpetas se eligen"),
+  add_folder: () => only(t("Las carpetas se eligen", "Folders are chosen")),
   remove_folder: ({ folder }) => void (folders = folders.filter((f) => f !== folder)),
   add_games: async ({ picks }) => {
     await wait(500);
@@ -168,7 +171,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   "plugin:event|listen": ({ handler }) => (listeners.add(handler), handler),
   "plugin:event|unlisten": ({ eventId }) => void listeners.delete(eventId),
 };
-const SILENT = /^(snapshot|scan_games|search_info|wish_prices|check_update|plugin:)/;
+const SILENT = /^(language|set_language|snapshot|scan_games|search_info|wish_prices|check_update|plugin:)/;
 
 const plain = (text: string) =>
   text.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
@@ -190,7 +193,7 @@ Object.assign(window, {
   __TAURI_INTERNALS__: {
     invoke: async (command: string, args: Args = {}, options?: Args) => {
       const run = commands[command];
-      if (!run) throw "Esto solo funciona en la app";
+      if (!run) throw t("Esto solo funciona en la app", "This only works in the app");
       const result = await run(args, options);
       if (!SILENT.test(command)) changed();
       return result;

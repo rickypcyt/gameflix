@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chooseBanner, chooseBannerFile, imageUrl, resetBanner, searchInfo, type Source } from "./api";
 import { Modal } from "./components";
+import { t } from "./i18n";
 
 /** Las fuentes que ofrecen imágenes apaisadas. */
 const SOURCES: Source[] = ["steam", "microsoft", "nintendo"];
@@ -21,7 +22,7 @@ function Option(props: { src: string; disabled: boolean; onChoose: () => void })
   if (!ok) return null;
   return (
     <button className="banner-option" disabled={props.disabled} onClick={props.onChoose}>
-      <img src={imageUrl(props.src)} alt="Usar esta imagen" loading="lazy" onError={() => setOk(false)} />
+      <img src={imageUrl(props.src)} alt={t("Usar esta imagen", "Use this image")} loading="lazy" onError={() => setOk(false)} />
     </button>
   );
 }
@@ -63,7 +64,7 @@ export function BannerDialog(props: {
   );
   useEffect(() => search(target.query), [search, target.query]);
 
-  const save = (action: Promise<void>, message = "Banner guardado") => {
+  const save = (action: Promise<void>, message = t("Banner guardado", "Banner saved")) => {
     setBusy(true);
     setError(null);
     action.then(
@@ -77,20 +78,20 @@ export function BannerDialog(props: {
 
   const options = [...new Set([...target.known, ...found])];
   return (
-    <Modal label={`Cambiar el banner de ${target.title}`} onClose={onClose}>
+    <Modal label={`${t("Cambiar el banner de", "Change the banner of")} ${target.title}`} onClose={onClose}>
       <div className="info">
-        <h2>Banner de {target.title}</h2>
+        <h2>{t("Banner de", "Banner for")} {target.title}</h2>
         <div className="buttons">
           <button className="btn primary" disabled={busy} onClick={() => file.current?.click()}>
-            Elegir una imagen de mi PC
+            {t("Elegir una imagen de mi PC", "Choose an image from my PC")}
           </button>
           {custom && (
             <button
               className="btn"
               disabled={busy}
-              onClick={() => save(resetBanner(target.key), "Banner original restaurado")}
+              onClick={() => save(resetBanner(target.key), t("Banner original restaurado", "Original banner restored"))}
             >
-              Volver al original
+              {t("Volver al original", "Back to the original")}
             </button>
           )}
         </div>
@@ -114,21 +115,21 @@ export function BannerDialog(props: {
         >
           <input
             type="search"
-            aria-label="Juego del que buscar imágenes"
-            placeholder="Busca imágenes de un juego"
+            aria-label={t("Juego del que buscar imágenes", "Game to find images of")}
+            placeholder={t("Busca imágenes de un juego", "Search images of a game")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button className="btn" disabled={!query.trim()}>
-            Buscar
+            {t("Buscar", "Search")}
           </button>
         </form>
         <p className="meta" role="status">
           {pending > 0
-            ? "Buscando imágenes…"
+            ? t("Buscando imágenes…", "Searching images…")
             : options.length > 0
-              ? "Pulsa la que quieras usar."
-              : "No hay imágenes. Prueba con el título en inglés o usa una tuya."}
+              ? t("Pulsa la que quieras usar.", "Pick the one you want to use.")
+              : t("No hay imágenes. Prueba con el título en inglés o usa una tuya.", "No images. Try another title or use your own.")}
         </p>
         <div className="banner-options">
           {options.map((src) => (
@@ -147,13 +148,13 @@ export function BannerDialog(props: {
           }}
         >
           <input
-            aria-label="Dirección de una imagen"
-            placeholder="O pega la dirección de una imagen de internet"
+            aria-label={t("Dirección de una imagen", "Image address")}
+            placeholder={t("O pega la dirección de una imagen de internet", "Or paste the address of an image from the internet")}
             value={image}
             onChange={(e) => setImage(e.target.value)}
           />
           <button className="btn" disabled={busy || !image.trim()}>
-            Usar imagen
+            {t("Usar imagen", "Use image")}
           </button>
         </form>
       </div>

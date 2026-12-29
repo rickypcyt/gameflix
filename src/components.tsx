@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
 import { clock, emulatorName, emulators, hue, playTime } from "./format";
+import { lang, t } from "./i18n";
 
 export interface Actions {
   open: (game: Game) => void;
@@ -103,7 +104,7 @@ function PlayButton({ game, actions }: { game: Game; actions: Actions }) {
   if (actions.isRunning(game)) return <StopButton game={game} actions={actions} />;
   return (
     <button className="btn primary" onClick={() => actions.play(game)}>
-      ▶ Jugar
+      {t("▶ Jugar", "▶ Play")}
     </button>
   );
 }
@@ -115,13 +116,13 @@ function StopButton({ game, actions }: { game: Game; actions: Actions }) {
     return (
       <button
         className="btn stop"
-        title="Útil si se ha quedado congelado"
+        title={t("Útil si se ha quedado congelado", "Useful if it has frozen")}
         onClick={() => setSure(true)}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0" />
         </svg>
-        Forzar cierre
+        {t("Forzar cierre", "Force quit")}
       </button>
     );
   }
@@ -129,10 +130,10 @@ function StopButton({ game, actions }: { game: Game; actions: Actions }) {
     <div
       className="stop-ask"
       role="group"
-      aria-label={`Cerrar ${game.title}`}
+      aria-label={`${t("Cerrar", "Close")} ${game.title}`}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setSure(false)}
     >
-      <span>Perderás lo que no hayas guardado</span>
+      <span>{t("Perderás lo que no hayas guardado", "You will lose anything not saved")}</span>
       <button
         className="btn danger"
         onClick={() => {
@@ -140,10 +141,10 @@ function StopButton({ game, actions }: { game: Game; actions: Actions }) {
           actions.stop(game);
         }}
       >
-        Cerrar juego
+        {t("Cerrar juego", "Close game")}
       </button>
       <button className="btn" autoFocus onClick={() => setSure(false)}>
-        Seguir jugando
+        {t("Seguir jugando", "Keep playing")}
       </button>
     </div>
   );
@@ -155,10 +156,10 @@ function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
     <button
       className="btn"
       aria-pressed={favorite}
-      title={favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+      title={favorite ? t("Quitar de favoritos", "Remove from favorites") : t("Añadir a favoritos", "Add to favorites")}
       onClick={() => actions.toggleFavorite(game)}
     >
-      <span aria-hidden="true">{favorite ? "♥" : "♡"}</span> Favorito
+      <span aria-hidden="true">{favorite ? "♥" : "♡"}</span> {t("Favorito", "Favorite")}
     </button>
   );
 }
@@ -199,8 +200,8 @@ export function Card(props: {
             onRatio={setRatio}
           />
         )}
-        {running && <span className="badge live">Jugando</span>}
-        {!running && broken && <span className="badge">No encontrado</span>}
+        {running && <span className="badge live">{t("Jugando", "Playing")}</span>}
+        {!running && broken && <span className="badge">{t("No encontrado", "Not found")}</span>}
         <span className="card-info">
           <strong>{game.title}</strong>
           <small>{details.join(" · ")}</small>
@@ -209,8 +210,8 @@ export function Card(props: {
       {noCover && !wide && (
         <button
           className="card-warning"
-          title="Sin carátula: buscar información"
-          aria-label={`Buscar carátula de ${game.title}`}
+          title={t("Sin carátula: buscar información", "No cover: look up info")}
+          aria-label={`${t("Buscar carátula de", "Find a cover for")} ${game.title}`}
           onClick={() => actions.findInfo(game)}
         >
           ⚠
@@ -231,7 +232,7 @@ export function EmulatorCard(props: {
   const name = emulatorName(emulator.id);
   const covers = games.filter((g) => g.cover).slice(0, 6);
   const platforms = [...new Set(games.map((g) => platform(g.platform)))].join(", ");
-  const count = games.length === 1 ? "1 juego" : `${games.length} juegos`;
+  const count = `${games.length} ${games.length === 1 ? t("juego", "game") : t("juegos", "games")}`;
   return (
     <button
       className="emulator"
@@ -247,7 +248,7 @@ export function EmulatorCard(props: {
           <Img key={g.id} className="emulator-cover" src={g.cover} />
         ))}
       </span>
-      {!emulator.problem && <span className="btn primary">Abrir</span>}
+      {!emulator.problem && <span className="btn primary">{t("Abrir", "Open")}</span>}
     </button>
   );
 }
@@ -314,7 +315,7 @@ export function Hero({ game, actions }: { game: Game; actions: Actions }) {
         <div className="buttons">
           <PlayButton game={game} actions={actions} />
           <button className="btn" onClick={() => actions.open(game)}>
-            Más información
+            {t("Más información", "More info")}
           </button>
           <FavoriteButton game={game} actions={actions} />
         </div>
@@ -345,27 +346,27 @@ export function NowPlaying(props: { game: Game; since: number; actions: Actions 
         <button
           className="now-cover"
           style={{ aspectRatio: ratio }}
-          aria-label={`Ficha de ${game.title}`}
+          aria-label={`${t("Ficha de", "Details of")} ${game.title}`}
           onClick={() => actions.open(game)}
         >
           <Img className="cover-image" src={game.cover} onRatio={setRatio} />
         </button>
         <div className="now-head">
-          <p className="now-live">Jugando ahora</p>
+          <p className="now-live">{t("Jugando ahora", "Now playing")}</p>
           <Heading game={game} />
           <dl className="now-stats">
             <div>
-              <dt>Esta partida</dt>
+              <dt>{t("Esta partida", "This session")}</dt>
               <dd>
                 <Clock since={since} />
               </dd>
             </div>
             <div>
-              <dt>En total</dt>
-              <dd>{playSeconds < 60 ? "Primera vez" : playTime(playSeconds)}</dd>
+              <dt>{t("En total", "Total")}</dt>
+              <dd>{playSeconds < 60 ? t("Primera vez", "First time") : playTime(playSeconds)}</dd>
             </div>
             <div>
-              <dt>Plataforma</dt>
+              <dt>{t("Plataforma", "Platform")}</dt>
               <dd>{actions.platform(game.platform)}</dd>
             </div>
           </dl>
@@ -376,7 +377,7 @@ export function NowPlaying(props: { game: Game; since: number; actions: Actions 
       </div>
       {game.controls.length > 0 && (
         <div className="now-controls">
-          <h2>Controles</h2>
+          <h2>{t("Controles", "Controls")}</h2>
           <Controls game={game} />
         </div>
       )}
@@ -415,7 +416,7 @@ export function Modal(props: {
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <button className="btn round close" aria-label="Cerrar" onClick={onClose}>
+      <button className="btn round close" aria-label={t("Cerrar", "Close")} onClick={onClose}>
         ✕
       </button>
       <div className="details-body">{children}</div>
@@ -479,10 +480,10 @@ export function Sheet(props: {
       {children}
       {game.screenshots.length > 0 && (
         <section className="sheet-section">
-          <h2>Capturas</h2>
+          <h2>{t("Capturas", "Screenshots")}</h2>
           <div className="screenshots">
             {game.screenshots.map((s) => (
-              <Img key={s} className="screenshot" src={s} alt={`Captura de ${game.title}`} />
+              <Img key={s} className="screenshot" src={s} alt={`${t("Captura de", "Screenshot of")} ${game.title}`} />
             ))}
           </div>
         </section>
@@ -499,10 +500,10 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
     <>
       <FavoriteButton game={game} actions={actions} />
       <button className="btn" onClick={() => actions.edit(game)}>
-        Editar
+        {t("Editar", "Edit")}
       </button>
       <button className="btn" onClick={() => actions.showFolder(game)}>
-        Abrir carpeta
+        {t("Abrir carpeta", "Open folder")}
       </button>
       <span className="space" />
       {game.launch.length === 1 || actions.isRunning(game) ? (
@@ -534,27 +535,27 @@ export function Details(props: { game: Game; actions: Actions; onClose: () => vo
         ))}
         noCover={
           <button className="find-cover" onClick={() => actions.findInfo(game)}>
-            Sin carátula
-            <strong>Buscar una</strong>
+            {t("Sin carátula", "No cover")}
+            <strong>{t("Buscar una", "Find one")}</strong>
           </button>
         }
         facts={[
-          ["Plataforma", actions.platform(game.platform)],
-          ["Tiempo jugado", playTime(playSeconds)],
+          [t("Plataforma", "Platform"), actions.platform(game.platform)],
+          [t("Tiempo jugado", "Time played"), playTime(playSeconds)],
           [
-            "Última vez",
-            lastPlayed && new Date(lastPlayed).toLocaleDateString("es", { dateStyle: "long" }),
+            t("Última vez", "Last played"),
+            lastPlayed && new Date(lastPlayed).toLocaleDateString(lang, { dateStyle: "long" }),
           ],
-          ["Año", game.year],
-          ["Desarrollador", game.developer],
-          ["Se abre con", emulators(game.launch)],
-          ["Géneros", [...game.genres, ...game.tags].join(", ")],
+          [t("Año", "Year"), game.year],
+          [t("Desarrollador", "Developer"), game.developer],
+          [t("Se abre con", "Opens with"), emulators(game.launch)],
+          [t("Géneros", "Genres"), [...game.genres, ...game.tags].join(", ")],
         ]}
       >
         {game.controls.length > 0 && (
           <section className="sheet-section">
             <details className="controls">
-              <summary>Controles</summary>
+              <summary>{t("Controles", "Controls")}</summary>
               <Controls game={game} />
             </details>
           </section>

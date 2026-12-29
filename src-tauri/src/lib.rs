@@ -1,4 +1,5 @@
 mod art;
+mod lang;
 mod launch;
 mod library;
 mod scan;
@@ -7,6 +8,7 @@ mod wish;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
 use futures_util::StreamExt;
+use lang::tr;
 use library::{Edits, EmulatorView, GameView, Library};
 use serde::Serialize;
 use state::{State, Store};
@@ -103,7 +105,7 @@ impl App {
         };
         let text = serde_json::to_string_pretty(&banners).map_err(|e| e.to_string())?;
         state::write_atomic(&self.banners_path(), &text)
-            .map_err(|e| format!("No se pudo guardar banners.json: {e}"))?;
+            .map_err(|e| tr!("No se pudo guardar banners.json: {e}", "Could not save banners.json: {e}"))?;
         inner.banners = banners;
         if let Some(old) = old
             && Some(&old) != path.as_ref()
@@ -129,7 +131,7 @@ impl App {
     fn save_folders(&self, folders: &[PathBuf]) -> Result<(), String> {
         let text = serde_json::to_string_pretty(folders).map_err(|e| e.to_string())?;
         state::write_atomic(&self.folders_path(), &text)
-            .map_err(|e| format!("No se pudo guardar folders.json: {e}"))
+            .map_err(|e| tr!("No se pudo guardar folders.json: {e}", "Could not save folders.json: {e}"))
     }
 
     /// Cambia la lista de deseos y la guarda.
@@ -142,7 +144,7 @@ impl App {
         change(&mut list)?;
         let text = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
         state::write_atomic(&self.data.join("wishlist.json"), &text)
-            .map_err(|e| format!("No se pudo guardar wishlist.json: {e}"))?;
+            .map_err(|e| tr!("No se pudo guardar wishlist.json: {e}", "Could not save wishlist.json: {e}"))?;
         inner.wishlist = list;
         Ok(())
     }
@@ -155,7 +157,7 @@ impl App {
     fn edit(&self, id: &str, change: impl FnOnce(&mut Edits, &GameView)) -> Result<(), String> {
         let mut inner = self.inner.lock().unwrap();
         let games = self.original_view(&inner);
-        let original = games.iter().find(|g| g.id == id).ok_or("Ese juego ya no está")?;
+        let original = games.iter().find(|g| g.id == id).ok_or_else(|| tr!("Ese juego ya no está", "That game is gone"))?;
         let mut all = inner.edits.clone();
         let mut edits = all.remove(id).unwrap_or_default();
         let old = edits.cover.clone();
@@ -166,7 +168,7 @@ impl App {
         }
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
         state::write_atomic(&self.edits_path(), &text)
-            .map_err(|e| format!("No se pudo guardar edits.json: {e}"))?;
+            .map_err(|e| tr!("No se pudo guardar edits.json: {e}", "Could not save edits.json: {e}"))?;
         inner.edits = all;
         if let Some(old) = old
             && Some(&old) != cover.as_ref()
@@ -217,13 +219,13 @@ impl App {
                 inner.library = lib;
                 inner.error = state::write_atomic(&self.backup_path(), &text)
                     .err()
-                    .map(|e| format!("No se pudo guardar la copia de seguridad: {e}"));
+                    .map(|e| tr!("No se pudo guardar la copia de seguridad: {e}", "Could not save the backup: {e}"));
                 let Inner { library, store, error, .. } = &mut *inner;
                 if let Err(e) = store.note_added(library.games.iter().map(|g| g.id.as_str())) {
                     error.get_or_insert(e);
                 }
             }
-            Err(e) => inner.error = Some(format!("library.json tiene un error: {e}")),
+            Err(e) => inner.error = Some(tr!("library.json tiene un error: {e}", "library.json has an error: {e}")),
         }
     }
 }
@@ -270,7 +272,7 @@ async fn find_update(handle: &AppHandle) -> Result<Option<Update>, String> {
     let mut builder = handle.updater_builder();
     if let Some(tag) = release.as_ref().and_then(|r| r["tag_name"].as_str()) {
         let url = format!("https://github.com/rickypcyt/gameflix/releases/download/{tag}/latest.json");
-        let url = url.parse().map_err(|_| "Versión no válida".to_owned())?;
+        let url = url.parse().map_err(|_| tr!("Versión no válida", "Invalid version"))?;
         builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
     let updater = builder.build().map_err(|e| e.to_string())?;
@@ -280,8 +282,8 @@ async fn find_update(handle: &AppHandle) -> Result<Option<Update>, String> {
 /// Descarga, comprueba la firma e instala. El instalador reabre la app.
 #[tauri::command]
 async fn install_update(handle: AppHandle) -> Result<(), String> {
-    let failed = |e| format!("No se pudo actualizar: {e}");
-    let mut update = find_update(&handle).await?.ok_or("Ya tienes la última versión")?;
+    let failed = |e| tr!("No se pudo actualizar: {e}", "Could not update: {e}");
+    let mut update = find_update(&handle).await?.ok_or_else(|| tr!("Ya tienes la última versión", "You already have the latest version"))?;
     let mut file = update.download(|_, _| {}, || {}).await.map_err(failed)?;
     // Puede haber salido otra durante la descarga. Si no se puede saber, vale la que hay.
     if let Ok(Some(newer)) = find_update(&handle).await
@@ -292,6 +294,20 @@ async fn install_update(handle: AppHandle) -> Result<(), String> {
     }
     update.install(file).map_err(failed)?;
     handle.restart()
+}
+
+#[tauri::command]
+fn language() -> &'static str {
+    lang::code()
+}
+
+/// La interfaz se recarga después, así que aquí solo se rehacen los avisos.
+#[tauri::command]
+fn set_language(app: tauri::State<App>, code: String) -> Result<(), String> {
+    lang::save(&app.data, &code)
+        .map_err(|e| tr!("No se pudo guardar language.txt: {e}", "Could not save language.txt: {e}"))?;
+    app.reload();
+    Ok(())
 }
 
 #[tauri::command]
@@ -417,11 +433,11 @@ async fn own_image(app: &App, key: &str, slot: &str, image: &str) -> Result<Path
         let path = app.inner.lock().unwrap().images.path(key, slot, image);
         match art::download(&app.http, image, &path).await {
             Download::Saved => Ok(path),
-            Download::Missing => Err("Esa dirección no lleva a una imagen".into()),
-            Download::Failed => Err("No se pudo descargar la imagen".into()),
+            Download::Missing => Err(tr!("Esa dirección no lleva a una imagen", "That address does not lead to an image")),
+            Download::Failed => Err(tr!("No se pudo descargar la imagen", "Could not download the image")),
         }
     } else {
-        let bytes = std::fs::read(image).map_err(|_| "No se encuentra esa imagen")?;
+        let bytes = std::fs::read(image).map_err(|_| tr!("No se encuentra esa imagen", "Could not find that image"))?;
         let dir = app.inner.lock().unwrap().images.game_dir(key);
         art::store(&dir, slot, &bytes)
     }
@@ -430,10 +446,10 @@ async fn own_image(app: &App, key: &str, slot: &str, image: &str) -> Result<Path
 /// De un archivo elegido en la ventana llegan sus bytes, no su ruta.
 fn sent_image<'a>(request: &'a tauri::ipc::Request) -> Result<(String, &'a [u8]), String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("No se recibió la imagen".into());
+        return Err(tr!("No se recibió la imagen", "The image was not received"));
     };
     let key = request.headers().get("key").and_then(|k| k.to_str().ok()).unwrap_or_default();
-    let key = percent_decode(key).ok_or("Falta saber de quién es la imagen")?;
+    let key = percent_decode(key).ok_or_else(|| tr!("Falta saber de quién es la imagen", "The image does not say which game it is for"))?;
     Ok((key, bytes))
 }
 
@@ -571,9 +587,9 @@ fn play(
             .find(|g| g.id == id)
             .and_then(|g| g.launch.get(option))
             .cloned()
-            .ok_or("Ese juego ya no está en la biblioteca")?;
+            .ok_or_else(|| tr!("Ese juego ya no está en la biblioteca", "That game is no longer in the library"))?;
         if inner.running.contains_key(&id) {
-            return Err("Ese juego ya está abierto".into());
+            return Err(tr!("Ese juego ya está abierto", "That game is already open"));
         }
         inner.running.insert(id.clone(), Session { stop: stop.clone(), since: state::now_ms() });
         (inner.library.clone(), launch)
@@ -624,7 +640,7 @@ fn show_folder(app: tauri::State<App>, id: String, option: usize) -> Result<(), 
     let launch = {
         let inner = app.inner.lock().unwrap();
         let game = inner.library.games.iter().find(|g| g.id == id);
-        game.and_then(|g| g.launch.get(option)).cloned().ok_or("Ese juego ya no está en la biblioteca")?
+        game.and_then(|g| g.launch.get(option)).cloned().ok_or_else(|| tr!("Ese juego ya no está en la biblioteca", "That game is no longer in the library"))?
     };
     launch::show_folder(&app.data, app.steam.as_deref(), &launch)
 }
@@ -643,7 +659,7 @@ async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
         }
     }
     signal.store(false, SeqCst);
-    Err("No se pudo cerrar. Prueba desde el Administrador de tareas".into())
+    Err(tr!("No se pudo cerrar. Prueba desde el Administrador de tareas", "Could not close it. Try from Task Manager"))
 }
 
 /// Busca juegos que aún no estén en la biblioteca. No añade nada.
@@ -663,7 +679,7 @@ async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
 /// Pide una carpeta de juegos y la recuerda. Devuelve si se eligió alguna.
 #[tauri::command]
 async fn add_folder(handle: AppHandle, window: tauri::Window) -> Result<bool, String> {
-    let ask = handle.dialog().file().set_parent(&window).set_title("Carpeta con tus juegos o ROMs");
+    let ask = handle.dialog().file().set_parent(&window).set_title(tr!("Carpeta con tus juegos o ROMs", "Folder with your games or ROMs"));
     let picked = tauri::async_runtime::spawn_blocking(move || ask.blocking_pick_folder());
     let Some(folder) = picked.await.map_err(|e| e.to_string())? else { return Ok(false) };
     let folder = folder.into_path().map_err(|e| e.to_string())?;
@@ -693,9 +709,9 @@ fn add_games(
 ) -> Result<(), String> {
     let text = std::fs::read_to_string(app.library_path()).map_err(|e| e.to_string())?;
     let text = scan::add(&text, &app.data, &app.scan.lock().unwrap(), &picks)
-        .map_err(|e| format!("No se pudo cambiar library.json: {e}"))?;
+        .map_err(|e| tr!("No se pudo cambiar library.json: {e}", "Could not change library.json: {e}"))?;
     state::write_atomic(&app.library_path(), &text)
-        .map_err(|e| format!("No se pudo guardar library.json: {e}"))?;
+        .map_err(|e| tr!("No se pudo guardar library.json: {e}", "Could not save library.json: {e}"))?;
     app.reload();
     changed(&handle);
     sync_art(handle);
@@ -892,6 +908,8 @@ pub fn run() {
                 }),
                 data,
             };
+            // Antes de leer la biblioteca: sus avisos ya salen en ese idioma.
+            lang::load(&app.data, app.library_path().exists())?;
             if !app.library_path().exists() {
                 std::fs::write(app.library_path(), EMPTY_LIBRARY)?;
             }
@@ -911,6 +929,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            language,
+            set_language,
             snapshot,
             search_info,
             choose_info,

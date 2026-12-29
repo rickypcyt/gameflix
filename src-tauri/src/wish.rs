@@ -1,5 +1,6 @@
 //! `wishlist.json`: juegos que el usuario quiere tener. Solo lo escribe la app.
 
+use crate::lang::tr;
 use crate::art::{self, Candidate};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -30,7 +31,7 @@ pub struct Price {
 pub fn add(list: &mut Vec<Wish>, game: Candidate, now: u64) -> Result<(), String> {
     let title = art::normalize(&game.title);
     if list.iter().any(|w| art::normalize(&w.game.title) == title) {
-        return Err(format!("{} ya está en tu lista", game.title));
+        return Err(tr!("{} ya está en tu lista", "{} is already on your list", game.title));
     }
     // La fecha basta como id, salvo que dos lleguen a la vez.
     let mut id = now;
@@ -62,9 +63,9 @@ fn price(item: &Value) -> Option<Price> {
         return Some(Price { before: before.map(str::to_owned), discount, ..plain(now) });
     }
     if item["release"]["is_coming_soon"] == true || item["is_coming_soon"] == true {
-        return Some(plain("Próximamente"));
+        return Some(plain(&tr!("Próximamente", "Coming soon")));
     }
-    (item["is_free"] == true).then(|| plain("Gratis"))
+    (item["is_free"] == true).then(|| plain(&tr!("Gratis", "Free")))
 }
 
 #[cfg(test)]

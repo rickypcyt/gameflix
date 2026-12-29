@@ -1,5 +1,6 @@
 //! Lectura y validación de `library.json`.
 
+use crate::lang::tr;
 use crate::art::Metas;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -80,7 +81,7 @@ fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Launch>, D:
         one => vec![one],
     };
     if items.is_empty() {
-        return Err(serde::de::Error::custom("\"launch\" está vacío"));
+        return Err(serde::de::Error::custom(tr!("\"launch\" está vacío", "\"launch\" is empty")));
     }
     items
         .into_iter()
@@ -121,7 +122,7 @@ pub fn parse(text: &str) -> Result<Library, String> {
             Ok(e) => {
                 lib.emulators.insert(id, e);
             }
-            Err(e) => lib.warnings.push(format!("Emulador \"{id}\": {e}")),
+            Err(e) => lib.warnings.push(tr!("Emulador \"{id}\": {e}", "Emulator \"{id}\": {e}")),
         }
     }
 
@@ -130,7 +131,7 @@ pub fn parse(text: &str) -> Result<Library, String> {
         let name = ["title", "id"]
             .iter()
             .find_map(|k| value.get(k)?.as_str())
-            .map_or(format!("Juego n.º {}", i + 1), str::to_owned);
+            .map_or(tr!("Juego n.º {}", "Game no. {}", i + 1), str::to_owned);
         let game: Game = match serde_json::from_value(value) {
             Ok(g) => g,
             Err(e) => {
@@ -139,7 +140,7 @@ pub fn parse(text: &str) -> Result<Library, String> {
             }
         };
         if !seen.insert(game.id.clone()) {
-            lib.warnings.push(format!("{name}: id repetido \"{}\"", game.id));
+            lib.warnings.push(tr!("{name}: id repetido \"{}\"", "{name}: duplicate id \"{}\"", game.id));
             continue;
         }
         for l in &game.launch {
@@ -147,7 +148,7 @@ pub fn parse(text: &str) -> Result<Library, String> {
                 && !lib.emulators.contains_key(emulator)
             {
                 lib.warnings
-                    .push(format!("{name}: no existe el emulador \"{emulator}\""));
+                    .push(tr!("{name}: no existe el emulador \"{emulator}\"", "{name}: there is no emulator \"{emulator}\""));
             }
         }
         lib.games.push(game);
@@ -266,7 +267,7 @@ pub fn emulators(lib: &Library, data: &Path) -> Vec<EmulatorView> {
     let view = |(id, e): (&String, &Emulator)| EmulatorView {
         id: id.clone(),
         problem: (!resolve(data, &e.exe).is_file())
-            .then(|| format!("No se encuentra el emulador: {}", e.exe)),
+            .then(|| tr!("No se encuentra el emulador: {}", "Could not find the emulator: {}", e.exe)),
     };
     lib.emulators.iter().map(view).collect()
 }
@@ -287,19 +288,20 @@ fn controls(lib: &Library, game: &Game) -> Vec<(String, String)> {
 
 fn launch_view(lib: &Library, data: &Path, l: &Launch) -> LaunchView {
     let missing = |what: &str, p: &str| {
-        (!resolve(data, p).is_file()).then(|| format!("No se encuentra {what}: {p}"))
+        (!resolve(data, p).is_file()).then(|| tr!("No se encuentra {what}: {p}", "Could not find {what}: {p}"))
     };
     let (label, fallback, problem) = match l {
         Launch::Steam { label, .. } => (label, "Steam".to_owned(), None),
-        Launch::Exe { path, label, .. } => (label, "PC".to_owned(), missing("el exe", path)),
+        Launch::Exe { path, label, .. } => (label, "PC".to_owned(), missing(&tr!("el exe", "the exe"), path)),
         Launch::Emulator {
             emulator,
             rom,
             label,
         } => {
             let problem = match lib.emulators.get(emulator) {
-                None => Some(format!("Emulador sin configurar: {emulator}")),
-                Some(e) => missing("el emulador", &e.exe).or_else(|| missing("la ROM", rom)),
+                None => Some(tr!("Emulador sin configurar: {emulator}", "Emulator not set up: {emulator}")),
+                Some(e) => missing(&tr!("el emulador", "the emulator"), &e.exe)
+                    .or_else(|| missing(&tr!("la ROM", "the ROM"), rom)),
             };
             (label, emulator.clone(), problem)
         }

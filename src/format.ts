@@ -1,3 +1,5 @@
+import { lang, t } from "./i18n";
+
 const PLATFORM_NAMES: Record<string, string> = {
   steam: "Steam",
   epic: "Epic Games",
@@ -61,15 +63,15 @@ export function sortPlatforms(ids: string[], custom: Record<string, string>) {
   const rank = (id: string) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
   return [...ids].sort(
     (a, b) =>
-      rank(a) - rank(b) || platformName(a, custom).localeCompare(platformName(b, custom), "es"),
+      rank(a) - rank(b) || platformName(a, custom).localeCompare(platformName(b, custom), lang),
   );
 }
 
 export function playTime(seconds: number) {
-  if (seconds < 60) return "Sin jugar";
+  if (seconds < 60) return t("Sin jugar", "Not played");
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  return `${(minutes / 60).toLocaleString("es", { maximumFractionDigits: 1 })} h`;
+  return `${(minutes / 60).toLocaleString(lang, { maximumFractionDigits: 1 })} h`;
 }
 
 /** Cronómetro: 4:07, 1:04:07. */

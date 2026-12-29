@@ -3,6 +3,7 @@
 //! Lo encontrado se guarda en `metadata.json` y las imágenes en `images/`. No se
 //! toca `library.json`, que es del usuario.
 
+use crate::lang::{self, english, tr};
 use crate::library::{Game, Launch};
 use crate::state::{now_ms, write_atomic};
 use futures_util::StreamExt;
@@ -82,7 +83,7 @@ pub fn load<T: Default + serde::de::DeserializeOwned>(path: &Path) -> std::io::R
 
 pub fn save(path: &Path, metas: &Metas) -> Result<(), String> {
     let text = serde_json::to_string_pretty(metas).map_err(|e| e.to_string())?;
-    write_atomic(path, &text).map_err(|e| format!("No se pudo guardar metadata.json: {e}"))
+    write_atomic(path, &text).map_err(|e| tr!("No se pudo guardar metadata.json: {e}", "Could not save metadata.json: {e}"))
 }
 
 pub fn client() -> Client {
@@ -170,7 +171,7 @@ pub fn is_image(bytes: &[u8]) -> bool {
 /// Guarda una imagen propia en la carpeta de un juego.
 pub fn store(dir: &Path, slot: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     if !is_image(bytes) {
-        return Err("Ese archivo no es una imagen PNG, JPG, WebP o GIF".into());
+        return Err(tr!("Ese archivo no es una imagen PNG, JPG, WebP o GIF", "That file is not a PNG, JPG, WebP or GIF image"));
     }
     let ext = match bytes[0] {
         0x89 => "png",
@@ -181,7 +182,7 @@ pub fn store(dir: &Path, slot: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let path = dir.join(format!("{slot}-{}.{ext}", now_ms()));
     std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(&path, bytes))
-        .map_err(|e| format!("No se pudo guardar la imagen: {e}"))?;
+        .map_err(|e| tr!("No se pudo guardar la imagen: {e}", "Could not save the image: {e}"))?;
     Ok(path)
 }
 
@@ -331,16 +332,16 @@ fn libretro_system(platform: &str) -> Option<&'static str> {
 
 async fn json(client: &Client, base: &str, params: &[(&str, &str)]) -> Result<Value, String> {
     let url = Url::parse_with_params(base, params).map_err(|e| e.to_string())?;
-    let offline = |_| "No se pudo conectar. Comprueba tu conexión".to_owned();
+    let offline = |_| tr!("No se pudo conectar. Comprueba tu conexión", "Could not connect. Check your connection");
     let mut response = client.get(url.clone()).send().await.map_err(offline)?;
     if response.status().as_u16() == 429 {
         tokio::time::sleep(Duration::from_secs(3)).await;
         response = client.get(url).send().await.map_err(offline)?;
     }
     if !response.status().is_success() {
-        return Err(format!("El servidor respondió {}", response.status()));
+        return Err(tr!("El servidor respondió {}", "The server answered {}", response.status()));
     }
-    response.json().await.map_err(|_| "Respuesta no válida".into())
+    response.json().await.map_err(|_| tr!("Respuesta no válida", "Invalid response"))
 }
 
 pub async fn search(
@@ -376,7 +377,11 @@ fn is_nintendo(platform: &str) -> bool {
 
 async fn search_microsoft(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
     const API: &str = "https://displaycatalog.mp.microsoft.com/v7.0";
-    let region = [("market", "ES"), ("languages", "es-ES")];
+    let region = if english() {
+        [("market", "US"), ("languages", "en-US")]
+    } else {
+        [("market", "ES"), ("languages", "es-ES")]
+    };
     let found = json(
         client,
         &format!("{API}/productFamilies/autosuggest"),
@@ -441,7 +446,7 @@ fn microsoft_candidate(product: &Value) -> Option<Candidate> {
 async fn search_nintendo(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
     let found = json(
         client,
-        "https://searching.nintendo-europe.com/es/select",
+        &format!("https://searching.nintendo-europe.com/{}/select", lang::code()),
         &[("q", query), ("fq", "type:GAME"), ("rows", "8"), ("wt", "json")],
     )
     .await?;
@@ -498,7 +503,7 @@ async fn search_steam(client: &Client, query: &str) -> Result<Vec<Candidate>, St
     let found = json(
         client,
         "https://store.steampowered.com/api/storesearch/",
-        &[("term", query), ("l", "spanish"), ("cc", "ES")],
+        &[("term", query), ("l", steam_language()), ("cc", "ES")],
     )
     .await?;
     let ids: Vec<Value> = found["items"]
@@ -520,11 +525,15 @@ async fn search_steam(client: &Client, query: &str) -> Result<Vec<Candidate>, St
     Ok(items.iter().filter_map(steam_candidate).collect())
 }
 
+fn steam_language() -> &'static str {
+    if english() { "english" } else { "spanish" }
+}
+
 /// Fichas de la tienda de Steam. `wanted` dice qué partes traer.
 pub async fn steam_items(client: &Client, ids: &[Value], wanted: Value) -> Result<Vec<Value>, String> {
     let request = serde_json::json!({
         "ids": ids,
-        "context": { "language": "spanish", "country_code": "ES" },
+        "context": { "language": steam_language(), "country_code": "ES" },
         "data_request": wanted
     });
     let mut items = json(
@@ -579,7 +588,7 @@ pub async fn steam_genres(client: &Client, app: u32) -> Vec<String> {
     let Ok(details) = json(
         client,
         "https://store.steampowered.com/api/appdetails",
-        &[("appids", &id), ("l", "spanish"), ("filters", "genres")],
+        &[("appids", &id), ("l", steam_language()), ("filters", "genres")],
     )
     .await
     else {
@@ -590,7 +599,7 @@ pub async fn steam_genres(client: &Client, app: u32) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|g| g["description"].as_str().map(str::to_owned))
-        .filter(|g| g != "Free to Play" && g != "Acceso anticipado")
+        .filter(|g| !matches!(g.as_str(), "Free to Play" | "Free To Play" | "Acceso anticipado" | "Early Access"))
         .collect()
 }
 
@@ -694,7 +703,7 @@ fn rank_names<'a>(names: impl Iterator<Item = &'a str>, query: &str) -> Vec<&'a 
 
 async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>, String> {
     let search = format!("{query} video game");
-    let english = json(
+    let found = json(
         client,
         "https://en.wikipedia.org/w/api.php",
         &[
@@ -711,7 +720,7 @@ async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>
         ],
     )
     .await?;
-    let mut pages: Vec<&Value> = english["query"]["pages"]
+    let mut pages: Vec<&Value> = found["query"]["pages"]
         .as_object()
         .into_iter()
         .flat_map(|p| p.values())
@@ -719,14 +728,18 @@ async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>
         .collect();
     pages.sort_by_key(|p| p["index"].as_u64());
 
-    let spanish_title = |p: &Value| p["langlinks"][0]["*"].as_str().map(str::to_owned);
-    let titles = pages.iter().filter_map(|p| spanish_title(p)).collect::<Vec<_>>().join("|");
-    let mut spanish: HashMap<String, Value> = HashMap::new();
+    // El artículo en el idioma elegido, si lo hay.
+    let local_title = |p: &Value| {
+        let title = if english() { &p["title"] } else { &p["langlinks"][0]["*"] };
+        title.as_str().map(str::to_owned)
+    };
+    let titles = pages.iter().filter_map(|p| local_title(p)).collect::<Vec<_>>().join("|");
+    let mut local: HashMap<String, Value> = HashMap::new();
     if !titles.is_empty() {
-        // El texto en español es un extra: si falla, se muestran igual los resultados.
+        // El texto es un extra: si falla, se muestran igual los resultados.
         if let Ok(found) = json(
             client,
-            "https://es.wikipedia.org/w/api.php",
+            &format!("https://{}.wikipedia.org/w/api.php", lang::code()),
             &[
                 ("action", "query"),
                 ("format", "json"),
@@ -744,7 +757,7 @@ async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>
         {
             for p in found["query"]["pages"].as_object().into_iter().flat_map(|p| p.values()) {
                 if let Some(title) = p["title"].as_str() {
-                    spanish.insert(title.to_owned(), p.clone());
+                    local.insert(title.to_owned(), p.clone());
                 }
             }
         }
@@ -760,18 +773,18 @@ async fn search_wikipedia(client: &Client, query: &str) -> Result<Vec<Candidate>
     Ok(pages
         .into_iter()
         .filter_map(|p| {
-            let es = spanish_title(p).and_then(|t| spanish.get(&t));
+            let page = local_title(p).and_then(|t| local.get(&t));
             Some(Candidate {
                 title: p["title"].as_str()?.to_owned(),
                 source: Source::Wikipedia,
                 steam_app: None,
                 meta: Meta {
                     year: p["description"].as_str().and_then(year_in),
-                    description: es
+                    description: page
                         .and_then(|e| e["extract"].as_str())
                         .map(|t| t.trim().to_owned())
                         .filter(|t| !t.is_empty()),
-                    cover: image(p).or_else(|| es.and_then(image)),
+                    cover: image(p).or_else(|| page.and_then(image)),
                     ..Default::default()
                 },
                 aliases: vec![],

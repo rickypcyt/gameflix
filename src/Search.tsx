@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { searchInfo, type Candidate, type Source } from "./api";
+import { t } from "./i18n";
 
 const SOURCES: { id: Source; name: string }[] = [
   { id: "steam", name: "Steam" },
@@ -47,7 +48,7 @@ export function useSearch(platform: string, initial = "") {
     results &&
     [
       pending.length > 0
-        ? `Buscando en ${pending.map((s) => s.name).join(", ")}…`
+        ? `${t("Buscando en", "Searching")} ${pending.map((s) => s.name).join(", ")}…`
         : found.length > 0
           ? some
           : none,

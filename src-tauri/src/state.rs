@@ -1,5 +1,6 @@
 //! `state.json`: favoritos y tiempo jugado. Solo lo escribe la app.
 
+use crate::lang::tr;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,7 @@ impl Store {
 
     fn save(&self) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&self.games).map_err(|e| e.to_string())?;
-        write_atomic(&self.path, &text).map_err(|e| format!("No se pudo guardar state.json: {e}"))
+        write_atomic(&self.path, &text).map_err(|e| tr!("No se pudo guardar state.json: {e}", "Could not save state.json: {e}"))
     }
 }
 

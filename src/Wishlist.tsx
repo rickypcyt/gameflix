@@ -3,6 +3,7 @@ import { addWish, type Candidate, type Price, type Wish } from "./api";
 import { Img, Modal, Sheet } from "./components";
 import { hue, searchable } from "./format";
 import { Candidates, useSearch } from "./Search";
+import { t } from "./i18n";
 
 /** El mismo juego escrito de otra forma: sin símbolos, signos ni acentos. */
 export const sameTitle = (a: string, b: string) => key(a) === key(b);
@@ -35,14 +36,19 @@ export function Wishlist(props: {
   const { wishes, prices, owned, onOpen, onAdd } = props;
   const add = (
     <button className="btn primary" onClick={onAdd}>
-      + Añadir juego
+      {t("+ Añadir juego", "+ Add game")}
     </button>
   );
   if (wishes.length === 0) {
     return (
       <div className="empty">
-        <h1>Tu lista de deseos está vacía</h1>
-        <p>Apunta los juegos que quieres. De los que estén en Steam verás el precio y las ofertas.</p>
+        <h1>{t("Tu lista de deseos está vacía", "Your wishlist is empty")}</h1>
+        <p>
+          {t(
+            "Apunta los juegos que quieres. De los que estén en Steam verás el precio y las ofertas.",
+            "Add the games you want. For the ones on Steam you will see the price and any sales.",
+          )}
+        </p>
         {add}
       </div>
     );
@@ -51,7 +57,7 @@ export function Wishlist(props: {
     <>
       <div className="wish-head">
         <h1 className="page-title">
-          Lista de deseos
+          {t("Lista de deseos", "Wishlist")}
           <span className="count">{wishes.length}</span>
         </h1>
         {add}
@@ -64,7 +70,7 @@ export function Wishlist(props: {
               <span className="wish-cover">
                 <span className="card-fallback">{w.title}</span>
                 <Img className="cover-image" src={art(w).cover} />
-                {owned(w.title) && <span className="badge live">Ya lo tienes</span>}
+                {owned(w.title) && <span className="badge live">{t("Ya lo tienes", "You own it")}</span>}
               </span>
               <strong>{w.title}</strong>
               {price ? <PriceTag price={price} /> : <small className="meta">{w.meta.year}</small>}
@@ -93,12 +99,12 @@ export function WishDetails(props: {
       footer={
         <>
           <button className="btn" onClick={onRemove}>
-            Quitar de la lista
+            {t("Quitar de la lista", "Remove from list")}
           </button>
           <span className="space" />
           {wish.steamApp !== null && (
             <button className="btn primary" onClick={onStore}>
-              Ver en Steam
+              {t("Ver en Steam", "View on Steam")}
             </button>
           )}
         </>
@@ -108,9 +114,9 @@ export function WishDetails(props: {
         game={{ ...art(wish), description: description ?? null, screenshots }}
         notice={price && <PriceTag price={price} />}
         facts={[
-          ["Año", year],
-          ["Desarrollador", developer],
-          ["Géneros", genres.join(", ")],
+          [t("Año", "Year"), year],
+          [t("Desarrollador", "Developer"), developer],
+          [t("Géneros", "Genres"), genres.join(", ")],
         ]}
       />
     </Modal>
@@ -143,30 +149,30 @@ export function WishDialog({ wishes, onClose }: { wishes: Wish[]; onClose: () =>
   };
 
   return (
-    <Modal label="Añadir a la lista de deseos" onClose={onClose}>
+    <Modal label={t("Añadir a la lista de deseos", "Add to wishlist")} onClose={onClose}>
       <div className="info">
-        <h2>Añadir a la lista de deseos</h2>
+        <h2>{t("Añadir a la lista de deseos", "Add to wishlist")}</h2>
         <form onSubmit={submit}>
           <input
             ref={input}
             type="search"
-            aria-label="Nombre del juego"
-            placeholder="¿Qué juego quieres?"
+            aria-label={t("Nombre del juego", "Game name")}
+            placeholder={t("¿Qué juego quieres?", "Which game do you want?")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button className="btn primary" disabled={!query.trim()}>
-            Buscar
+            {t("Buscar", "Search")}
           </button>
         </form>
         {error && <p className="problem">{error}</p>}
         <p className="meta" role="status">
-          {status("Elige los que quieras.", "No hay resultados. Prueba con el título en inglés.")}
+          {status(t("Elige los que quieras.", "Pick the ones you want."), t("No hay resultados. Prueba con el título en inglés.", "No results. Try another title."))}
         </p>
         <Candidates
           found={found}
           disabled={(c) => busy || listed(c)}
-          note={(c) => (listed(c) ? "✓ En tu lista" : null)}
+          note={(c) => (listed(c) ? t("✓ En tu lista", "✓ On your list") : null)}
           onChoose={choose}
         />
       </div>
