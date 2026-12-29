@@ -233,27 +233,25 @@ export function EmulatorCard(props: {
 }) {
   const { emulator, games, platform, onOpen } = props;
   const name = emulatorName(emulator.id);
-  const covers = games.filter((g) => g.cover).slice(0, 3);
+  const covers = games.filter((g) => g.cover).slice(0, 6);
   const platforms = [...new Set(games.map((g) => platform(g.platform)))].join(", ");
   const count = games.length === 1 ? "1 juego" : `${games.length} juegos`;
   return (
     <button
       className="emulator"
-      style={{ "--hue": hue(name) } as CSSProperties}
       disabled={emulator.problem !== null}
       onClick={onOpen}
     >
-      {covers[0] && <Img className="cover-blur" src={covers[0].cover} />}
+      <span className="emulator-text">
+        <strong>{name}</strong>
+        <small>{emulator.problem ?? [platforms, count].filter(Boolean).join(" · ")}</small>
+      </span>
       <span className="emulator-covers">
         {covers.map((g) => (
           <Img key={g.id} className="emulator-cover" src={g.cover} />
         ))}
       </span>
-      <span className="emulator-text">
-        <strong>{name}</strong>
-        <small>{emulator.problem ?? [platforms, count].filter(Boolean).join(" · ")}</small>
-        {!emulator.problem && <span className="btn primary">Abrir</span>}
-      </span>
+      {!emulator.problem && <span className="btn primary">Abrir</span>}
     </button>
   );
 }
