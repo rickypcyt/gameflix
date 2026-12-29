@@ -1,9 +1,8 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { imageUrl } from "./api";
-import { hue } from "./format";
 import { LOGOS } from "./logos";
 
-/** Dibujos propios y esquemáticos de cada máquina, para el fondo de su panel. */
+/** Dibujos propios y esquemáticos de cada máquina, para las que no tienen logotipo. */
 const pad = (
   <>
     <path d="M17 14h30c8 0 12 9 13 20 1 9-7 12-12 5l-4-6H20l-4 6c-5 7-13 4-12-5 1-11 5-20 13-20Z" />
@@ -108,51 +107,31 @@ const DRAWINGS: Record<string, ReactNode> = {
   ),
 };
 
-/** Dibujo, colores y motivo de fondo. */
-const THEMES: Record<string, [drawing: string, from: string, to: string, pattern?: string]> = {
-  steam: ["steam", "#2a7fb8", "#16324f", "rings"],
-  pc: ["monitor", "#7a4be0", "#1f2c7a", "grid"],
-  epic: ["pad", "#7d828c", "#2b2d33", "lines"],
-  gog: ["pad", "#a04be0", "#3b1a5e", "rings"],
-  ps1: ["pad", "#8b93a5", "#3a4152", "shapes"],
-  ps2: ["pad", "#2f55d4", "#0d1440", "lines"],
-  ps3: ["pad", "#5a6172", "#15171d", "waves"],
-  psp: ["wide", "#59657a", "#171b24", "waves"],
-  psvita: ["wide", "#2f7de0", "#12264d", "waves"],
-  nes: ["brick", "#c93a3a", "#4a4a50", "lines"],
-  snes: ["brick", "#8067c9", "#3c3a55", "dots"],
-  n64: ["pad", "#2f9e5b", "#23408f", "cubes"],
-  gamecube: ["cube", "#6b58d6", "#2a2068", "cubes"],
-  wii: ["remote", "#4cc3e8", "#5b7384", "waves"],
-  wiiu: ["wide", "#1fa3cf", "#14435c", "waves"],
-  switch: ["joycons", "#e0313a", "#1297b8", "dots"],
-  gb: ["handheld", "#8fa33a", "#35462a", "grid"],
-  gbc: ["handheld", "#8a3fc4", "#2b6a8f", "grid"],
-  gba: ["wide", "#5a4bd1", "#251c66", "grid"],
-  nds: ["clamshell", "#6f9fc4", "#2d4257", "grid"],
-  "3ds": ["clamshell", "#d8343f", "#4a1626", "rings"],
-  megadrive: ["pad", "#2b5fc0", "#16171c", "lines"],
-  dreamcast: ["pad", "#e87a2a", "#5c3a2a", "rings"],
-  xbox: ["pad", "#3fa33a", "#143d17", "rings"],
-  xbox360: ["pad", "#7dbb3a", "#33512a", "rings"],
-  arcade: ["arcade", "#e0338f", "#4b1a80", "grid"],
-  android: ["phone", "#35b56a", "#12503a", "dots"],
+/** Dibujo de cada plataforma; el resto lleva el mando. */
+const SHAPES: Record<string, string> = {
+  steam: "steam",
+  pc: "monitor",
+  psp: "wide",
+  psvita: "wide",
+  nes: "brick",
+  snes: "brick",
+  gamecube: "cube",
+  wii: "remote",
+  wiiu: "wide",
+  switch: "joycons",
+  gb: "handheld",
+  gbc: "handheld",
+  gba: "wide",
+  nds: "clamshell",
+  "3ds": "clamshell",
+  arcade: "arcade",
+  android: "phone",
 };
-
-function theme(platform: string) {
-  const h = hue(platform);
-  return THEMES[platform] ?? (["pad", `hsl(${h} 50% 50%)`, `hsl(${h + 40} 45% 22%)`, "dots"] as const);
-}
-
-export function themeStyle(platform: string) {
-  const [, from, to] = theme(platform);
-  return { "--from": from, "--to": to } as CSSProperties;
-}
 
 function Drawing({ platform }: { platform: string }) {
   return (
     <svg className="console" viewBox="0 0 64 48" aria-hidden="true">
-      {DRAWINGS[theme(platform)[0]]}
+      {DRAWINGS[SHAPES[platform] ?? "pad"]}
     </svg>
   );
 }
@@ -168,18 +147,11 @@ export function ConsoleIcon({ platform }: { platform: string }) {
   );
 }
 
-/** Fondo del panel: la imagen elegida o, sin ella, color, motivo y la máquina en grande. */
-export function ConsoleArt({ platform, banner }: { platform: string; banner?: string }) {
-  if (banner) {
-    return (
-      <div className="console-art custom" aria-hidden="true">
-        <img src={imageUrl(banner)} alt="" draggable={false} />
-      </div>
-    );
-  }
+/** Imagen de fondo elegida por el usuario para la plataforma. */
+export function ConsoleArt({ image }: { image: string }) {
   return (
-    <div className="console-art" data-pattern={theme(platform)[3]} aria-hidden="true">
-      <Drawing platform={platform} />
+    <div className="console-art" aria-hidden="true">
+      <img src={imageUrl(image)} alt="" draggable={false} />
     </div>
   );
 }

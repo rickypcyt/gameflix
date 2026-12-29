@@ -1,4 +1,4 @@
-import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
+import { ConsoleArt, ConsoleIcon } from "./Console";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageUrl, type Emulator, type Game, type GameState } from "./api";
 import { Controls } from "./Controls";
@@ -27,8 +27,10 @@ export function Img(props: {
   className: string;
   alt?: string;
   onMissing?: () => void;
+  /** Avisa de su ancho dividido entre su alto al cargar. */
+  onRatio?: (ratio: number) => void;
 }) {
-  const { src, className, alt = "", onMissing } = props;
+  const { src, className, alt = "", onMissing, onRatio } = props;
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
   if (!src || failed === src) return null;
@@ -40,7 +42,10 @@ export function Img(props: {
       loading="lazy"
       decoding="async"
       draggable={false}
-      onLoad={() => setLoaded(src)}
+      onLoad={(e) => {
+        setLoaded(src);
+        onRatio?.(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight);
+      }}
       onError={() => {
         setFailed(src);
         onMissing?.();
@@ -53,11 +58,11 @@ export function Img(props: {
 type Art = Pick<Game, "title" | "cover" | "hero">;
 
 /** Portada entera, con ella misma difuminada detrás: las cajas no miden todas igual. */
-export function Cover({ game, onMissing }: { game: Art; onMissing?: () => void }) {
+export function Cover({ game }: { game: Art }) {
   return (
     <>
       <Img className="cover-blur" src={game.cover} />
-      <Img className="cover-image" src={game.cover} onMissing={onMissing} />
+      <Img className="cover-image" src={game.cover} />
     </>
   );
 }
@@ -74,6 +79,34 @@ export function Banner({ game }: { game: Art }) {
       <Img className="made-cover" src={game.cover} />
     </div>
   );
+}
+
+/** Ancho entre alto de las cajas que no tienen la forma de una portada de Steam. */
+const BOXES: Record<string, number> = {
+  nds: 1.129,
+  "3ds": 1.129,
+  gamecube: 0.705,
+  wii: 0.71,
+  wiiu: 0.71,
+  ps2: 0.705,
+  xbox: 0.705,
+  xbox360: 0.705,
+  ps1: 1,
+  dreamcast: 1,
+  gb: 1,
+  gbc: 1,
+  gba: 1,
+  snes: 1.37,
+  n64: 1.37,
+};
+
+/** Forma de la portada: la de las cajas de su consola o, si la imagen es otra cosa, la suya. */
+function useBoxRatio(game: { cover: string | null; platform?: string }) {
+  const [image, setImage] = useState<{ cover: string | null; ratio: number } | null>(null);
+  const box = BOXES[game.platform ?? ""] ?? 2 / 3;
+  const own = image?.cover === game.cover ? image.ratio : box;
+  const ratio = Math.abs(own / box - 1) < 0.06 ? box : Math.min(1.6, Math.max(0.55, own));
+  return [ratio, (r: number) => setImage({ cover: game.cover, ratio: r })] as const;
 }
 
 const tint = (game: Game) => ({ "--hue": hue(game.title) }) as CSSProperties;
@@ -146,18 +179,28 @@ function FavoriteButton({ game, actions }: { game: Game; actions: Actions }) {
 export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
   const { game, actions, wide = false } = props;
   const [failed, setFailed] = useState<string | null>(null);
+  const [ratio, setRatio] = useBoxRatio(game);
   const noCover = !game.cover || failed === game.cover;
   const running = actions.isRunning(game);
   const broken = game.launch.every((l) => l.problem);
   const details = [playTime(actions.stateOf(game).playSeconds), game.genres[0]].filter(Boolean);
   return (
-    <div className={wide ? "card wide" : "card"} style={tint(game)} data-game={game.id}>
+    <div
+      className={wide ? "card wide" : "card"}
+      style={wide ? tint(game) : { ...tint(game), aspectRatio: ratio }}
+      data-game={game.id}
+    >
       <button className="card-open" onClick={() => actions.open(game)} aria-label={game.title}>
         <span className="card-fallback">{game.title}</span>
         {wide ? (
           <Banner game={game} />
         ) : (
-          <Cover game={game} onMissing={() => setFailed(game.cover)} />
+          <Img
+            className="cover-image"
+            src={game.cover}
+            onMissing={() => setFailed(game.cover)}
+            onRatio={setRatio}
+          />
         )}
         {running && <span className="badge live">Jugando</span>}
         {!running && broken && <span className="badge">No encontrado</span>}
@@ -176,15 +219,6 @@ export function Card(props: { game: Game; actions: Actions; wide?: boolean }) {
           ⚠
         </button>
       )}
-      <button
-        className="card-play"
-        tabIndex={-1}
-        aria-label={`Jugar a ${game.title}`}
-        disabled={running}
-        onClick={() => actions.play(game)}
-      >
-        ▶
-      </button>
     </div>
   );
 }
@@ -246,19 +280,19 @@ export function Row(props: {
   actions: Actions;
   /** Tarjetas apaisadas con el banner. */
   wide?: boolean;
-  /** Plataforma cuyo panel lleva la sección. */
+  /** Plataforma de la sección, con su logotipo y la imagen de fondo que se le haya puesto. */
   platform?: string;
   onSeeAll?: () => void;
 }) {
   const { platform, actions } = props;
+  const image = platform && actions.panel(platform);
   return (
     <section
-      className={["row", platform && "themed", platform && props.games.length < 3 && "few"]
+      className={["row", platform && props.games.length < 3 && "few", image && "with-image"]
         .filter(Boolean)
         .join(" ")}
-      style={platform ? themeStyle(platform) : undefined}
     >
-      {platform && <ConsoleArt platform={platform} banner={actions.panel(platform)} />}
+      {image && <ConsoleArt image={image} />}
       <header>
         {platform && <ConsoleIcon platform={platform} />}
         <h2>{props.title}</h2>
@@ -332,16 +366,18 @@ function Clock({ since }: { since: number }) {
 export function NowPlaying(props: { game: Game; since: number; actions: Actions }) {
   const { game, since, actions } = props;
   const { playSeconds } = actions.stateOf(game);
+  const [ratio, setRatio] = useBoxRatio(game);
   return (
     <section className="now" style={tint(game)} data-game={game.id}>
       <div className="now-stage">
         <Banner key={game.id} game={game} />
         <button
           className="now-cover"
+          style={{ aspectRatio: ratio }}
           aria-label={`Ficha de ${game.title}`}
           onClick={() => actions.open(game)}
         >
-          <Cover game={game} />
+          <Img className="cover-image" src={game.cover} onRatio={setRatio} />
         </button>
         <div className="now-head">
           <p className="now-live">Jugando ahora</p>
@@ -381,9 +417,11 @@ export function Modal(props: {
   label: string;
   onClose: () => void;
   style?: CSSProperties;
+  /** Botones fijos abajo, siempre a la vista. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { label, onClose, style, children } = props;
+  const { label, onClose, style, footer, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   // En fase de layout: al cerrar, el diálogo devuelve el foco a donde estaba.
   useLayoutEffect(() => {
@@ -406,85 +444,148 @@ export function Modal(props: {
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="details-body">
-        <button className="btn round close" aria-label="Cerrar" onClick={onClose}>
-          ✕
-        </button>
-        {children}
-      </div>
+      <button className="btn round close" aria-label="Cerrar" onClick={onClose}>
+        ✕
+      </button>
+      <div className="details-body">{children}</div>
+      {footer && <footer className="details-footer">{footer}</footer>}
     </dialog>
+  );
+}
+
+/** Cuerpo de una ficha: banner si lo hay, portada a la izquierda y los datos al lado. */
+export function Sheet(props: {
+  game: Art & { platform?: string; description: string | null; screenshots: string[] };
+  facts: [name: string, value: ReactNode][];
+  /** Lo que va entre el título y los datos: avisos o el precio. */
+  notice?: ReactNode;
+  /** Lo que ocupa el sitio de la portada cuando no hay. */
+  noCover?: ReactNode;
+  children?: ReactNode;
+}) {
+  const { game, facts, notice, noCover, children } = props;
+  const [ratio, setRatio] = useBoxRatio(game);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [noHero, setNoHero] = useState<string | null>(null);
+  const hero = game.hero !== noHero && game.hero;
+  const cover = game.cover !== missing && game.cover;
+  return (
+    <>
+      {hero && (
+        <div className="sheet-banner">
+          <Img className="hero-image" src={hero} onMissing={() => setNoHero(hero)} />
+        </div>
+      )}
+      <div className="sheet">
+        <div className="sheet-cover" style={{ aspectRatio: ratio }}>
+          {cover ? (
+            <Img
+              className="cover-image"
+              src={cover}
+              onMissing={() => setMissing(cover)}
+              onRatio={setRatio}
+            />
+          ) : (
+            (noCover ?? <span className="card-fallback">{game.title}</span>)
+          )}
+        </div>
+        <div className="sheet-main">
+          <h1>{game.title}</h1>
+          {notice}
+          {game.description && <p>{game.description}</p>}
+          <dl className="facts">
+            {facts
+              .filter(([, value]) => value)
+              .map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+          </dl>
+        </div>
+      </div>
+      {children}
+      {game.screenshots.length > 0 && (
+        <section className="sheet-section">
+          <h2>Capturas</h2>
+          <div className="screenshots">
+            {game.screenshots.map((s) => (
+              <Img key={s} className="screenshot" src={s} alt={`Captura de ${game.title}`} />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 
 export function Details(props: { game: Game; actions: Actions; onClose: () => void }) {
   const { game, actions, onClose } = props;
-  const lastPlayed = actions.stateOf(game).lastPlayed;
+  const { lastPlayed, playSeconds } = actions.stateOf(game);
+  const problems = game.launch.flatMap((l) => l.problem ?? []);
+  const footer = (
+    <>
+      {game.launch.length === 1 || actions.isRunning(game) ? (
+        <PlayButton game={game} actions={actions} />
+      ) : (
+        game.launch.map((l, i) => (
+          <button
+            key={i}
+            className={i === 0 ? "btn primary" : "btn"}
+            onClick={() => actions.play(game, i)}
+          >
+            ▶ {l.label}
+          </button>
+        ))
+      )}
+      <FavoriteButton game={game} actions={actions} />
+      <span className="space" />
+      <button className="btn" onClick={() => actions.showFolder(game)}>
+        Abrir carpeta
+      </button>
+      <button className="btn" onClick={() => actions.edit(game)}>
+        Editar
+      </button>
+    </>
+  );
   return (
-    <Modal label={game.title} style={tint(game)} onClose={onClose}>
-        <div className="details-hero">
-          <Banner game={game} />
-          <Heading game={game} />
-        </div>
-        <div className="details-text">
-          <div className="buttons">
-            {game.launch.length === 1 || actions.isRunning(game) ? (
-              <PlayButton game={game} actions={actions} />
-            ) : (
-              game.launch.map((l, i) => (
-                <button
-                  key={i}
-                  className={i === 0 ? "btn primary" : "btn"}
-                  onClick={() => actions.play(game, i)}
-                >
-                  ▶ {l.label}
-                </button>
-              ))
-            )}
-            <FavoriteButton game={game} actions={actions} />
-          </div>
-          {!game.cover && (
-            <button className="btn warn" onClick={() => actions.findInfo(game)}>
-              ⚠ Sin carátula: buscar información
-            </button>
-          )}
-          <div className="links">
-            <button className="link" onClick={() => actions.edit(game)}>
-              Editar datos, carátula y banner
-            </button>
-            <button className="link" onClick={() => actions.showFolder(game)}>
-              Mostrar directorio
-            </button>
-          </div>
-          {game.launch.map((l, i) => l.problem && <p key={i} className="problem">{l.problem}</p>)}
-          <Meta game={game} actions={actions} />
-          {emulators(game.launch) && (
-            <p className="meta">Se abre con {emulators(game.launch)}</p>
-          )}
-          {lastPlayed && (
-            <p className="meta">
-              Última vez: {new Date(lastPlayed).toLocaleDateString("es", { dateStyle: "long" })}
-            </p>
-          )}
-          {game.description && <p>{game.description}</p>}
-          {game.controls.length > 0 && (
+    <Modal label={game.title} style={tint(game)} onClose={onClose} footer={footer}>
+      <Sheet
+        game={game}
+        notice={problems.map((p, i) => (
+          <p key={i} className="problem">
+            {p}
+          </p>
+        ))}
+        noCover={
+          <button className="find-cover" onClick={() => actions.findInfo(game)}>
+            Sin carátula
+            <strong>Buscar una</strong>
+          </button>
+        }
+        facts={[
+          ["Plataforma", actions.platform(game.platform)],
+          ["Tiempo jugado", playTime(playSeconds)],
+          [
+            "Última vez",
+            lastPlayed && new Date(lastPlayed).toLocaleDateString("es", { dateStyle: "long" }),
+          ],
+          ["Año", game.year],
+          ["Desarrollador", game.developer],
+          ["Se abre con", emulators(game.launch)],
+          ["Géneros", [...game.genres, ...game.tags].join(", ")],
+        ]}
+      >
+        {game.controls.length > 0 && (
+          <section className="sheet-section">
             <details className="controls">
               <summary>Controles</summary>
               <Controls game={game} />
             </details>
-          )}
-          <div className="chips">
-            {[...game.genres, ...game.tags].map((t) => (
-              <span key={t}>{t}</span>
-            ))}
-          </div>
-          {game.screenshots.length > 0 && (
-            <div className="screenshots">
-              {game.screenshots.map((s) => (
-                <Img key={s} className="screenshot" src={s} alt={`Captura de ${game.title}`} />
-              ))}
-            </div>
-          )}
-        </div>
+          </section>
+        )}
+      </Sheet>
     </Modal>
   );
 }

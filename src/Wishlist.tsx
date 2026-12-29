@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { addWish, type Candidate, type Price, type Wish } from "./api";
-import { Banner, Cover, Img, Modal } from "./components";
+import { Cover, Modal, Sheet } from "./components";
 import { hue, searchable } from "./format";
 import { Candidates, useSearch } from "./Search";
 
@@ -86,38 +86,33 @@ export function WishDetails(props: {
   const { wish, price, onStore, onRemove, onClose } = props;
   const { year, developer, description, genres = [], screenshots = [] } = wish.meta;
   return (
-    <Modal label={wish.title} style={tint(wish)} onClose={onClose}>
-      <div className="details-hero">
-        <Banner game={art(wish)} />
-        <h1>{wish.title}</h1>
-      </div>
-      <div className="details-text">
-        {price && <PriceTag price={price} />}
-        <div className="buttons">
+    <Modal
+      label={wish.title}
+      style={tint(wish)}
+      onClose={onClose}
+      footer={
+        <>
           {wish.steamApp !== null && (
             <button className="btn primary" onClick={onStore}>
               Ver en Steam
             </button>
           )}
+          <span className="space" />
           <button className="btn" onClick={onRemove}>
             Quitar de la lista
           </button>
-        </div>
-        <p className="meta">{[year, developer].filter(Boolean).join(" · ")}</p>
-        {description && <p>{description}</p>}
-        <div className="chips">
-          {genres.map((g) => (
-            <span key={g}>{g}</span>
-          ))}
-        </div>
-        {screenshots.length > 0 && (
-          <div className="screenshots">
-            {screenshots.map((s) => (
-              <Img key={s} className="screenshot" src={s} alt={`Captura de ${wish.title}`} />
-            ))}
-          </div>
-        )}
-      </div>
+        </>
+      }
+    >
+      <Sheet
+        game={{ ...art(wish), description: description ?? null, screenshots }}
+        notice={price && <PriceTag price={price} />}
+        facts={[
+          ["Año", year],
+          ["Desarrollador", developer],
+          ["Géneros", genres.join(", ")],
+        ]}
+      />
     </Modal>
   );
 }

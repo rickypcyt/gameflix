@@ -20,7 +20,7 @@ import {
 } from "./api";
 import { BannerDialog, type BannerTarget } from "./BannerDialog";
 import { Card, Details, EmulatorCard, Hero, NowPlaying, PanelButton, Row, type Actions } from "./components";
-import { ConsoleArt, ConsoleIcon, themeStyle } from "./Console";
+import { ConsoleArt, ConsoleIcon } from "./Console";
 import { GenrePicker } from "./GenrePicker";
 import { EditDialog } from "./EditDialog";
 import { InfoDialog } from "./InfoDialog";
@@ -211,6 +211,8 @@ export default function App({ site }: { site?: Site }) {
     isRunning: (g) => g.id in (data?.running ?? {}),
     platform: (id) => platformName(id, names),
   };
+
+  const currentImage = current && actions.panel(current);
 
   const withGame = (action: (g: Game) => void) => (id: string) => {
     const game = games.find((g) => g.id === id);
@@ -457,11 +459,8 @@ export default function App({ site }: { site?: Site }) {
           </>
         ) : browsing ? (
           <>
-            <h1
-              className={current ? "page-title themed" : "page-title"}
-              style={current ? themeStyle(current) : undefined}
-            >
-              {current && <ConsoleArt platform={current} banner={actions.panel(current)} />}
+            <h1 className={currentImage ? "page-title with-image" : "page-title"}>
+              {currentImage && <ConsoleArt image={currentImage} />}
               {current && <ConsoleIcon platform={current} />}
               {[current && platformName(current, names), activeGenre].filter(Boolean).join(" · ") ||
                 "Resultados"}

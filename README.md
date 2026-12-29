@@ -22,7 +22,7 @@ Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, en un lanzador para 
 
 - **Encuentra tus juegos.** Busca en Steam, Epic, GOG y las carpetas que elijas, une cada ROM con su emulador y te enseña la lista antes de añadir nada.
 - **Los pone bonitos.** Carátulas, banners y datos automáticos, guardados en tu equipo. Todo se puede cambiar a mano.
-- **Los ordena.** Un panel por plataforma, buscador, géneros, favoritos y añadidos recientemente.
+- **Los ordena.** Una sección por plataforma, buscador, géneros, favoritos y añadidos recientemente.
 - **Te acompaña mientras juegas.** Tiempo jugado, controles del juego y un botón para cerrarlo si se cuelga.
 - **Vigila las ofertas.** Lista de deseos con el precio y el descuento de Steam.
 - **Se maneja desde el sofá.** Mando de Xbox o PlayStation, teclado o ratón.
@@ -33,7 +33,7 @@ Steam, Epic, GOG, juegos sueltos y ROMs con sus emuladores, en un lanzador para 
 <td width="50%"><img src="docs/img/ficha.webp" alt="Ficha de un juego"><br><sub>Ficha de un juego</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/img/consolas.webp" alt="Paneles de cada plataforma con sus colores"><br><sub>Un panel por plataforma</sub></td>
+<td colspan="2"><img src="docs/img/consolas.webp" alt="Juegos agrupados por plataforma"><br><sub>Una sección por plataforma</sub></td>
 </tr>
 <tr>
 <td colspan="2"><img src="docs/img/deseos.webp" alt="Lista de deseos con precios y descuentos"><br><sub>Lista de deseos con las ofertas del momento</sub></td>
