@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addFolder, addGames, removeFolder, scanGames, type Found, type Scan } from "./api";
 import { Modal } from "./components";
 import { emulatorName, platformName } from "./format";
+import { forgetSeen, foundId as id, markSeen } from "./NewGames";
 import { sortPlatforms } from "./order";
 import { t } from "./i18n";
 
@@ -24,7 +25,13 @@ export function ScanDialog(props: {
     setBusy(true);
     setError(null);
     scanGames()
-      .then(setScan, (e) => setError(String(e)))
+      .then(
+        (found) => {
+          setScan(found);
+          markSeen(found.games);
+        },
+        (e) => setError(String(e)),
+      )
       .finally(() => setBusy(false));
   }, []);
   useEffect(search, [search]);
@@ -38,7 +45,6 @@ export function ScanDialog(props: {
     addFolder().then((added) => (added ? search() : setBusy(false)), fail);
   };
 
-  const id = (g: Found) => `${g.platform}:${g.title}:${g.place}`;
   const isOff = (g: Found) => off[id(g)] ?? g.broken;
   const program = (g: Found) => choice[id(g)] ?? 0;
 
@@ -50,7 +56,10 @@ export function ScanDialog(props: {
   const add = () => {
     setBusy(true);
     addGames(chosen.map((g) => [g.key, program(g)])).then(
-      () => onDone(`${count(chosen.length)} ${t("en tu biblioteca. Buscando carátulas…", "in your library. Finding covers…")}`),
+      () => {
+        forgetSeen(chosen);
+        onDone(`${count(chosen.length)} ${t("en tu biblioteca. Buscando carátulas…", "in your library. Finding covers…")}`);
+      },
       fail,
     );
   };

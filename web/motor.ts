@@ -123,6 +123,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
     );
     return { games, lonely: [], unknown: 0, folders, usual: [] };
   },
+  new_games: () => [],
   missing_games: () => [],
   find_moved: () => ({}),
   relocate_game: () => only(t("Los juegos se buscan", "Games are looked up")),
@@ -178,7 +179,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   "plugin:event|listen": ({ handler }) => (listeners.add(handler), handler),
   "plugin:event|unlisten": ({ eventId }) => void listeners.delete(eventId),
 };
-const SILENT = /^(language|set_language|snapshot|scan_games|missing_games|find_moved|find_uninstaller|search_info|wish_prices|check_update|plugin:)/;
+const SILENT = /^(language|set_language|snapshot|scan_games|new_games|missing_games|find_moved|find_uninstaller|search_info|wish_prices|check_update|plugin:)/;
 
 const plain = (text: string) =>
   text.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   checkUpdate,
   getSnapshot,
   installUpdate,
   missingGames,
+  newGames,
   onChanged,
   openEmulator,
   openSteamPage,
@@ -18,6 +19,7 @@ import {
   toggleFullscreen,
   uninstallGame,
   wishPrices,
+  type Found,
   type Game,
   type Missing,
   type Price,
@@ -31,6 +33,7 @@ import { EditDialog } from "./EditDialog";
 import { GameMenu, RemoveDialog, UninstallDialog } from "./GameMenu";
 import { InfoDialog } from "./InfoDialog";
 import { keptMissing, MissingDialog, saveKept } from "./MissingDialog";
+import { foundId, NewGames, seenGames } from "./NewGames";
 import { ScanDialog } from "./ScanDialog";
 import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
 import { focusFirst, useGamepad } from "./useGamepad";
@@ -73,6 +76,10 @@ export default function App({ site }: { site?: Site }) {
   const [missing, setMissing] = useState<Missing[]>([]);
   /** Juegos que faltan y por los que no se pregunta hasta volver a abrir la app. */
   const [later, setLater] = useState<string[]>([]);
+  /** Juegos que han aparecido en el PC y aún no se han visto en la búsqueda. */
+  const [fresh, setFresh] = useState<Found[]>([]);
+  /** Los del globo que se ha cerrado: queda el número en el botón. */
+  const [hushed, setHushed] = useState<string[]>([]);
   const [wishId, setWishId] = useState<string | null>(null);
   const [wishing, setWishing] = useState(false);
   const [prices, setPrices] = useState<Record<number, Price>>({});
@@ -138,6 +145,41 @@ export default function App({ site }: { site?: Site }) {
     return () => window.removeEventListener("focus", look);
   }, [lookForMissing]);
 
+  const busyPlaying = useRef(false);
+  const lookForNew = useCallback(async () => {
+    try {
+      const found = await newGames();
+      // Se lee al acabar: mientras tanto se han podido ver en la búsqueda.
+      const seen = new Set(seenGames());
+      setFresh(found.filter((g) => !seen.has(foundId(g))));
+    } catch (e) {
+      console.warn("Juegos nuevos:", e);
+    }
+  }, []);
+
+  // Un poco después de abrir, al volver a la ventana y cada media hora. Recorre las
+  // carpetas de juegos, así que no se hace a cada momento ni durante una partida.
+  useEffect(() => {
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      clearTimeout(timer);
+      timer = setTimeout(look, 30 * MINUTE);
+      if (busyPlaying.current) return;
+      last = Date.now();
+      void lookForNew();
+    };
+    const onFocus = () => {
+      if (last && Date.now() - last > 2 * MINUTE) look();
+    };
+    timer = setTimeout(look, 4000);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [lookForNew]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 6000);
@@ -154,6 +196,7 @@ export default function App({ site }: { site?: Site }) {
 
   const playing = games.filter((g) => g.id in (data?.running ?? {}));
   const playingIds = playing.map((g) => g.id).join();
+  busyPlaying.current = playing.length > 0;
   // Al empezar un juego se sube al panel de controles, para verlo al volver.
   useEffect(() => {
     if (playingIds) window.scrollTo(0, 0);
@@ -349,6 +392,14 @@ export default function App({ site }: { site?: Site }) {
     }
   };
 
+  // Con la biblioteca vacía ya se invita a buscar. Y si falta un juego, puede ser el mismo
+  // en otro sitio: primero se aclara eso.
+  const news = games.length > 0 && asking.length === 0 ? fresh : [];
+  const openScan = () => {
+    setFresh([]);
+    setScanning(true);
+  };
+
   const runUpdate = () => {
     setUpdating(true);
     installUpdate().catch((e) => {
@@ -423,22 +474,32 @@ export default function App({ site }: { site?: Site }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <button
-          className="icon-button"
-          title={t("Añadir juegos", "Add games")}
-          aria-label={t("Añadir juegos", "Add games")}
-          onClick={() => setScanning(true)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M12 5v14M5 12h14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+        <div className="add-games">
+          <button
+            className="icon-button"
+            title={t("Añadir juegos", "Add games")}
+            aria-label={
+              news.length > 0
+                ? `${t("Añadir juegos", "Add games")} (${news.length} ${t("nuevos", "new")})`
+                : t("Añadir juegos", "Add games")
+            }
+            onClick={openScan}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 5v14M5 12h14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            {news.length > 0 && <span className="new-count">{news.length > 99 ? "99+" : news.length}</span>}
+          </button>
+          {news.some((g) => !hushed.includes(foundId(g))) && (
+            <NewGames games={news} onOpen={openScan} onClose={() => setHushed(news.map(foundId))} />
+          )}
+        </div>
         <button
           className="icon-button language"
           title={t("Switch to English", "Cambiar a español")}
@@ -689,7 +750,16 @@ export default function App({ site }: { site?: Site }) {
           }}
         />
       )}
-      {askingNow && <MissingDialog missing={asking} onChange={lookForMissing} onClose={askLater} />}
+      {askingNow && (
+        <MissingDialog
+          missing={asking}
+          onChange={async () => {
+            await lookForMissing();
+            void lookForNew();
+          }}
+          onClose={askLater}
+        />
+      )}
       {openWish && (
         <WishDetails
           key={`wish:${openWish.id}`}

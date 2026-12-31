@@ -163,7 +163,7 @@ function Lost(props: Missing & {
             className="btn"
             disabled={busy}
             title={t("Lo quita de Gameflix. Tu tiempo jugado se conserva", "Removes it from Gameflix. Your play time is kept")}
-            onClick={() => run(() => removeGame(id))}
+            onClick={() => run(() => removeGame(id, true))}
           >
             {t("Lo he borrado", "I deleted it")}
           </button>

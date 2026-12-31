@@ -445,18 +445,21 @@ fn edit_info(
 }
 
 /// Quita un juego de `library.json`. No toca sus archivos ni su tiempo jugado, y guarda su
-/// ficha en `removed.json` para que la búsqueda no lo vuelva a proponer marcado.
+/// ficha en `removed.json` para que la búsqueda no lo vuelva a proponer marcado. Con `gone`
+/// ya no está en el PC: no se guarda, porque si reaparece es que se ha vuelto a instalar.
 #[tauri::command]
-fn remove_game(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<(), String> {
+fn remove_game(handle: AppHandle, app: tauri::State<App>, id: String, gone: bool) -> Result<(), String> {
     if app.inner.lock().unwrap().running.contains_key(&id) {
         return Err(tr!("Cierra el juego antes de eliminarlo", "Close the game before removing it"));
     }
     let failed = |e| tr!("No se pudo cambiar library.json: {e}", "Could not change library.json: {e}");
     let text = std::fs::read_to_string(app.library_path()).map_err(|e| failed(e.to_string()))?;
-    let (text, gone) = library::remove(&text, &id).map_err(failed)?;
+    let (text, entries) = library::remove(&text, &id).map_err(failed)?;
     let mut removed: library::Removed = art::load(&app.removed_path()).map_err(|e| e.to_string())?;
     removed.games.retain(|g| g["id"] != id.as_str());
-    removed.games.extend(gone);
+    if !gone {
+        removed.games.extend(entries);
+    }
     let list = serde_json::to_string_pretty(&removed).map_err(|e| e.to_string())?;
     state::write_atomic(&app.removed_path(), &list)
         .map_err(|e| tr!("No se pudo guardar removed.json: {e}", "Could not save removed.json: {e}"))?;
@@ -736,6 +739,21 @@ async fn stop(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
 /// Busca juegos que aún no estén en la biblioteca. No añade nada.
 #[tauri::command]
 async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
+    let found = search_games(handle.clone()).await?;
+    *handle.state::<App>().scan.lock().unwrap() = found.clone();
+    Ok(found)
+}
+
+/// Los que se encuentran sin que nadie lo pida, para avisar. No toca la última búsqueda:
+/// la ventana puede estar abierta, y lo que se añade se elige por su número de fila.
+#[tauri::command]
+async fn new_games(handle: AppHandle) -> Result<Vec<scan::Found>, String> {
+    let mut games = search_games(handle).await?.games;
+    games.retain(|g| !g.broken);
+    Ok(games)
+}
+
+async fn search_games(handle: AppHandle) -> Result<scan::Scan, String> {
     let home = handle.path().home_dir().map_err(|e| e.to_string())?;
     let search = move || {
         let app = handle.state::<App>();
@@ -746,7 +764,6 @@ async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
         {
             scan::mark_removed(&mut found, &removed, &app.data);
         }
-        *app.scan.lock().unwrap() = found.clone();
         found
     };
     tauri::async_runtime::spawn_blocking(search).await.map_err(|e| e.to_string())
@@ -1095,6 +1112,7 @@ pub fn run() {
             open_emulator,
             show_folder,
             scan_games,
+            new_games,
             missing_games,
             find_moved,
             relocate_game,

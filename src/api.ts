@@ -118,6 +118,8 @@ export interface Scan {
 }
 
 export const scanGames = () => invoke<Scan>("scan_games");
+/** Los que se pueden añadir ya, sin los que el usuario eliminó. */
+export const newGames = () => invoke<Found[]>("new_games");
 export const addFolder = () => invoke<boolean>("add_folder");
 export const removeFolder = (folder: string) => invoke<void>("remove_folder", { folder });
 /** Parejas de `key` y posición en `choices`. */
@@ -168,8 +170,8 @@ export const chooseCoverFile = (id: string, file: File) => sendImage("choose_cov
 export const chooseBannerFile = (key: string, file: File) =>
   sendImage("choose_banner_file", key, file);
 export const editInfo = (id: string, changes: Edits) => invoke<void>("edit_info", { id, changes });
-/** Lo quita de la biblioteca, no del PC. */
-export const removeGame = (id: string) => invoke<void>("remove_game", { id });
+/** Lo quita de la biblioteca, no del PC. `gone`: ya no está en el PC. */
+export const removeGame = (id: string, gone = false) => invoke<void>("remove_game", { id, gone });
 /** `place` es el archivo que se abre; nada si lo desinstala Steam. */
 export interface Uninstaller {
   name: string | null;
