@@ -4,6 +4,7 @@ import {
   checkUpdate,
   getSnapshot,
   installUpdate,
+  missingGames,
   onChanged,
   openEmulator,
   openSteamPage,
@@ -17,6 +18,7 @@ import {
   toggleFullscreen,
   wishPrices,
   type Game,
+  type Missing,
   type Price,
   type Snapshot,
 } from "./api";
@@ -27,6 +29,7 @@ import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
 import { GameMenu, RemoveDialog } from "./GameMenu";
 import { InfoDialog } from "./InfoDialog";
+import { keptMissing, MissingDialog, saveKept } from "./MissingDialog";
 import { ScanDialog } from "./ScanDialog";
 import { sameTitle, WishDetails, WishDialog, Wishlist } from "./Wishlist";
 import { focusFirst, useGamepad } from "./useGamepad";
@@ -65,6 +68,9 @@ export default function App({ site }: { site?: Site }) {
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [missing, setMissing] = useState<Missing[]>([]);
+  /** Juegos que faltan y por los que no se pregunta hasta volver a abrir la app. */
+  const [later, setLater] = useState<string[]>([]);
   const [wishId, setWishId] = useState<string | null>(null);
   const [wishing, setWishing] = useState(false);
   const [prices, setPrices] = useState<Record<number, Price>>({});
@@ -114,6 +120,22 @@ export default function App({ site }: { site?: Site }) {
     };
   }, []);
 
+  const lookForMissing = useCallback(async () => {
+    const gone = await missingGames();
+    // Si uno vuelve a aparecer, la próxima vez que falte se pregunta.
+    const kept = keptMissing().filter((id) => gone.some((m) => m.id === id));
+    saveKept(kept);
+    setMissing(gone.filter((m) => !kept.includes(m.id)));
+  }, []);
+
+  // Al abrir y al volver a la ventana, que es cuando se ha podido borrar o mover un juego.
+  useEffect(() => {
+    const look = () => void lookForMissing().catch((e) => console.warn("Juegos que faltan:", e));
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [lookForMissing]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 6000);
@@ -134,6 +156,12 @@ export default function App({ site }: { site?: Site }) {
   useEffect(() => {
     if (playingIds) window.scrollTo(0, 0);
   }, [playingIds]);
+
+  const asking = missing.flatMap((m) => {
+    const game = games.find((g) => g.id === m.id);
+    return game && !later.includes(m.id) ? [{ ...m, game }] : [];
+  });
+  const askLater = () => setLater((old) => [...old, ...asking.map((m) => m.id)]);
 
   const names = data?.platforms ?? {};
   // Se decide al abrir: mientras se usa la app, nada cambia de sitio.
@@ -222,9 +250,14 @@ export default function App({ site }: { site?: Site }) {
     const game = games.find((g) => g.id === id);
     if (game) action(game);
   };
+  // De una en una: no se pregunta encima de otra ventana.
+  const askingNow =
+    asking.length > 0 &&
+    !(context || menu || removeId || infoId || banner || editId || openId || scanning || wishing || wishId);
   const pad = useGamepad({
     back: () => {
-      if (context) setContext(null);
+      if (askingNow) askLater();
+      else if (context) setContext(null);
       else if (menu) setMenu(null);
       else if (removeId) setRemoveId(null);
       else if (infoId) setInfoId(null);
@@ -628,6 +661,7 @@ export default function App({ site }: { site?: Site }) {
           }}
         />
       )}
+      {askingNow && <MissingDialog missing={asking} onChange={lookForMissing} onClose={askLater} />}
       {openWish && (
         <WishDetails
           key={`wish:${openWish.id}`}

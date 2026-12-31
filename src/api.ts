@@ -122,6 +122,17 @@ export const addFolder = () => invoke<boolean>("add_folder");
 export const removeFolder = (folder: string) => invoke<void>("remove_folder", { folder });
 /** Parejas de `key` y posición en `choices`. */
 export const addGames = (picks: [number, number][]) => invoke<void>("add_games", { picks });
+/** Juego borrado o movido. `place` es dónde estaba; nada si es de Steam. */
+export interface Missing {
+  id: string;
+  place: string | null;
+}
+export const missingGames = () => invoke<Missing[]>("missing_games");
+/** Ubicación nueva, por juego, de los que se han encontrado en otro sitio. */
+export const findMoved = () => invoke<Record<string, string>>("find_moved");
+export const relocateGame = (id: string, path: string) => invoke<void>("relocate_game", { id, path });
+/** Abre el selector de archivos. Devuelve si se eligió algo. */
+export const pickMoved = (id: string) => invoke<boolean>("pick_moved", { id });
 export const getLanguage = () => invoke<Lang>("language");
 export const setLanguage = (code: Lang) => invoke<void>("set_language", { code });
 const inLanguage = <T extends { genres?: string[] }>(info: T): T =>

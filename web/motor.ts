@@ -123,6 +123,10 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
     );
     return { games, lonely: [], unknown: 0, folders, usual: [] };
   },
+  missing_games: () => [],
+  find_moved: () => ({}),
+  relocate_game: () => only(t("Los juegos se buscan", "Games are looked up")),
+  pick_moved: () => only(t("Los juegos se buscan", "Games are looked up")),
   add_folder: () => only(t("Las carpetas se eligen", "Folders are chosen")),
   remove_folder: ({ folder }) => void (folders = folders.filter((f) => f !== folder)),
   add_games: async ({ picks }) => {
@@ -172,7 +176,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   "plugin:event|listen": ({ handler }) => (listeners.add(handler), handler),
   "plugin:event|unlisten": ({ eventId }) => void listeners.delete(eventId),
 };
-const SILENT = /^(language|set_language|snapshot|scan_games|search_info|wish_prices|check_update|plugin:)/;
+const SILENT = /^(language|set_language|snapshot|scan_games|missing_games|find_moved|search_info|wish_prices|check_update|plugin:)/;
 
 const plain = (text: string) =>
   text.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();

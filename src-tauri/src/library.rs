@@ -125,6 +125,97 @@ pub fn remove(text: &str, id: &str) -> Result<(String, Vec<Value>), String> {
     Ok((text, gone))
 }
 
+/// Lo que tiene que existir para que un juego siga en el PC: su exe, su ROM o su carpeta.
+/// Los de Steam no guardan ruta.
+pub fn target(data: &Path, launch: &Launch) -> Option<PathBuf> {
+    match launch {
+        Launch::Steam { .. } => None,
+        Launch::Exe { path, track_dir: Some(dir), .. } => {
+            let (path, dir) = (resolve(data, path), resolve(data, dir));
+            // Si el exe está fuera, es el de un launcher como Epic y no dice nada del juego.
+            Some(if path.starts_with(&dir) { path } else { dir })
+        }
+        Launch::Exe { path, .. } => Some(resolve(data, path)),
+        Launch::Emulator { rom, .. } => Some(resolve(data, rom)),
+    }
+}
+
+/// Con un disco desconectado, o una ruta que no se puede leer, no se sabe: no cuenta.
+fn is_gone(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false)) && path.ancestors().last().is_some_and(Path::exists)
+}
+
+/// Juego que ya no está donde dice la biblioteca.
+pub struct Lost {
+    pub id: String,
+    /// Dónde estaba; `None` si era de Steam.
+    pub from: Option<PathBuf>,
+}
+
+/// Juegos que no se pueden abrir de ninguna forma porque ya no están.
+/// `steam_gone` dice si un juego de Steam se ha desinstalado.
+pub fn lost(lib: &Library, data: &Path, steam_gone: &dyn Fn(u32) -> bool) -> Vec<Lost> {
+    let gone = |launch: &Launch| match launch {
+        Launch::Steam { app_id, .. } => steam_gone(*app_id),
+        other => target(data, other).is_some_and(|path| is_gone(&path)),
+    };
+    lib.games
+        .iter()
+        .filter(|game| game.launch.iter().all(gone))
+        .map(|game| Lost { id: game.id.clone(), from: game.launch.iter().find_map(|l| target(data, l)) })
+        .collect()
+}
+
+/// Cambia en `library.json` la ubicación de un juego que estaba en `from` y ahora en `to`.
+/// Lo que se movió con él, como sus otros discos, también se arregla.
+pub fn relocate(text: &str, data: &Path, id: &str, from: &Path, to: &Path) -> Result<String, String> {
+    let parts = |path: &Path| -> Vec<String> {
+        path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()
+    };
+    let equal = |a: &[String], b: &[String]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.to_lowercase() == b.to_lowercase())
+    };
+    let (old, new) = (parts(from), parts(to));
+    // De "D:/Juegos/X/x.exe" a "E:/X/x.exe" cambia "D:/Juegos" por "E:/".
+    let tail = old.iter().rev().zip(new.iter().rev()).take_while(|(a, b)| a.to_lowercase() == b.to_lowercase()).count();
+    let (old_root, new_root) = (&old[..old.len() - tail], &new[..new.len() - tail]);
+    let moved = |path: &Path| -> Option<PathBuf> {
+        let path = parts(path);
+        if equal(&path, &old) {
+            return Some(to.to_owned());
+        }
+        let inside = path.len() >= old_root.len() && equal(&path[..old_root.len()], old_root);
+        let path: PathBuf = new_root.iter().chain(path.get(old_root.len()..)?).collect();
+        (inside && path.exists()).then_some(path)
+    };
+
+    let mut root: Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let game = root["games"].as_array_mut().and_then(|games| games.iter_mut().find(|g| g["id"] == id));
+    let launch = game.and_then(|g| g.get_mut("launch")).ok_or_else(|| tr!("ese juego ya no está", "that game is gone"))?;
+    let launches = match launch {
+        Value::Array(items) => items.iter_mut().collect(),
+        one => vec![one],
+    };
+    for launch in launches.into_iter().filter_map(Value::as_object_mut) {
+        let mut changed = false;
+        for key in ["path", "rom", "cwd", "trackDir"] {
+            let Some(path) = launch.get(key).and_then(Value::as_str).map(|p| resolve(data, p)) else { continue };
+            if path.exists() {
+                continue;
+            }
+            if let Some(path) = moved(&path) {
+                launch.insert(key.into(), path.to_string_lossy().replace('\\', "/").into());
+                changed = true;
+            } else if changed && matches!(key, "cwd" | "trackDir") {
+                // Son opcionales, y una carpeta que no existe impediría abrir el juego.
+                launch.remove(key);
+            }
+        }
+    }
+    Ok(serde_json::to_string_pretty(&root).map_err(|e| e.to_string())? + "\n")
+}
+
 /// Un error aquí significa que el archivo entero es inservible. Los fallos de
 /// un juego concreto van a `warnings`.
 pub fn parse(text: &str) -> Result<Library, String> {
@@ -563,6 +654,49 @@ mod tests {
         assert_eq!((lib.games.len(), lib.games[0].id.as_str()), (1, "b"));
         assert_eq!((gone.len(), gone[0]["title"].as_str()), (1, Some("A")));
         assert!(remove(&left, "a").is_err());
+    }
+
+    #[test]
+    fn notices_and_fixes_games_that_moved() {
+        let dir = std::env::temp_dir().join(format!("gameflix-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in ["here.exe", "new/X/bin/x.exe", "new/r1.iso", "new/r2.iso"] {
+            let file = dir.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+        }
+        let text = r#"{"emulators":{"e":{"exe":"no.exe"}},"games":[
+            {"id":"ok","title":"A","platform":"pc","launch":{"type":"exe","path":"here.exe"}},
+            {"id":"x","title":"X","platform":"pc","launch":
+              {"type":"exe","path":"old/X/bin/x.exe","trackDir":"old/X","cwd":"old/nada"}},
+            {"id":"half","title":"H","platform":"pc","launch":[
+              {"type":"exe","path":"no.exe"},{"type":"exe","path":"here.exe"}]},
+            {"id":"epic","title":"E","platform":"epic","launch":
+              {"type":"exe","path":"no-launcher.exe","trackDir":"new"}},
+            {"id":"s","title":"S","platform":"steam","launch":{"type":"steam","appId":7}},
+            {"id":"r","title":"R","platform":"ps1","launch":[
+              {"type":"emulator","emulator":"e","rom":"old/r1.iso"},
+              {"type":"emulator","emulator":"e","rom":"old/r2.iso"}]}]}"#;
+        let ids = |text: &str, steam: bool| -> Vec<String> {
+            lost(&parse(text).unwrap(), &dir, &|_| steam).into_iter().map(|l| l.id).collect()
+        };
+        assert_eq!(ids(text, false), ["x", "r"]);
+        assert_eq!(ids(text, true), ["x", "s", "r"]);
+
+        let text = relocate(text, &dir, "x", &dir.join("old/X/bin/x.exe"), &dir.join("new/X/bin/x.exe")).unwrap();
+        let text = relocate(&text, &dir, "r", &dir.join("old/r1.iso"), &dir.join("new/r1.iso")).unwrap();
+        assert!(ids(&text, false).is_empty());
+        let lib = parse(&text).unwrap();
+        let Launch::Exe { track_dir, cwd, .. } = &lib.games[1].launch[0] else { panic!() };
+        assert!(track_dir.as_ref().unwrap().ends_with("new/X") && cwd.is_none());
+        let Launch::Emulator { rom, .. } = &lib.games[5].launch[1] else { panic!() };
+        assert!(rom.ends_with("new/r2.iso"));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Un disco desconectado no es un juego borrado.
+        if let Some(drive) = ('D'..='Z').map(|l| format!("{l}:/")).find(|d| !Path::new(d).exists()) {
+            assert!(!is_gone(&Path::new(&drive).join("x.exe")));
+        }
     }
 
     #[test]

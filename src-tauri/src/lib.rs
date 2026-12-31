@@ -14,7 +14,7 @@ use serde::Serialize;
 use state::{State, Store};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, SystemTime};
@@ -203,6 +203,27 @@ impl App {
             &inner.metas,
             &|id, slot, url| inner.images.resolve(id, slot, url),
         )
+    }
+
+    fn lost(&self) -> Vec<library::Lost> {
+        // Se mira el disco sin bloquear la app: uno dormido tarda en responder.
+        let lib = self.inner.lock().unwrap().library.clone();
+        library::lost(&lib, &self.data, &|app| scan::steam_gone(self.steam.as_deref(), app))
+    }
+
+    fn relocate(&self, id: &str, to: &Path) -> Result<(), String> {
+        let gone = || tr!("Ese juego ya no falta", "That game is no longer missing");
+        let from = self.lost().into_iter().find(|l| l.id == id).and_then(|l| l.from).ok_or_else(gone)?;
+        if !to.exists() {
+            return Err(tr!("No se encuentra {}", "Could not find {}", to.display()));
+        }
+        let text = std::fs::read_to_string(self.library_path()).map_err(|e| e.to_string())?;
+        let text = library::relocate(&text, &self.data, id, &from, to)
+            .map_err(|e| tr!("No se pudo cambiar library.json: {e}", "Could not change library.json: {e}"))?;
+        state::write_atomic(&self.library_path(), &text)
+            .map_err(|e| tr!("No se pudo guardar library.json: {e}", "Could not save library.json: {e}"))?;
+        self.reload();
+        Ok(())
     }
 
     fn set_meta(&self, id: &str, meta: Option<Meta>) -> Result<(), String> {
@@ -709,6 +730,73 @@ async fn scan_games(handle: AppHandle) -> Result<scan::Scan, String> {
     tauri::async_runtime::spawn_blocking(search).await.map_err(|e| e.to_string())
 }
 
+/// Juego que ya no está en su sitio.
+#[derive(Serialize)]
+struct Missing {
+    id: String,
+    /// Dónde estaba; nada si es de Steam.
+    place: Option<String>,
+}
+
+/// Juegos borrados o movidos desde la última vez.
+#[tauri::command]
+async fn missing_games(handle: AppHandle) -> Result<Vec<Missing>, String> {
+    let look = move || {
+        let place = |p: PathBuf| p.to_string_lossy().replace('\\', "/");
+        let lost = handle.state::<App>().lost().into_iter();
+        lost.map(|l| Missing { id: l.id, place: l.from.map(place) }).collect()
+    };
+    tauri::async_runtime::spawn_blocking(look).await.map_err(|e| e.to_string())
+}
+
+/// Busca en las carpetas de juegos dónde están ahora los que faltan. No cambia nada.
+#[tauri::command]
+async fn find_moved(handle: AppHandle) -> Result<BTreeMap<String, String>, String> {
+    let home = handle.path().home_dir().map_err(|e| e.to_string())?;
+    let search = move || {
+        let app = handle.state::<App>();
+        let lib = app.inner.lock().unwrap().library.clone();
+        scan::find_moved(&lib, &app.data, &app.lost(), &home, &app.folders())
+    };
+    tauri::async_runtime::spawn_blocking(search).await.map_err(|e| e.to_string())
+}
+
+/// Apunta la ubicación nueva de un juego que se ha movido.
+#[tauri::command]
+fn relocate_game(handle: AppHandle, app: tauri::State<App>, id: String, path: PathBuf) -> Result<(), String> {
+    app.relocate(&id, &path)?;
+    changed(&handle);
+    Ok(())
+}
+
+/// Pide el archivo de un juego que se ha movido, o su carpeta si es lo que se guarda de él.
+/// Devuelve si se eligió algo.
+#[tauri::command]
+async fn pick_moved(handle: AppHandle, window: tauri::Window, id: String) -> Result<bool, String> {
+    let app = handle.state::<App>();
+    let (folder, exe) = {
+        let inner = app.inner.lock().unwrap();
+        let game = inner.library.games.iter().find(|g| g.id == id);
+        match game.and_then(|g| g.launch.iter().find(|l| library::target(&app.data, l).is_some())) {
+            Some(l @ library::Launch::Exe { path, .. }) => {
+                (library::target(&app.data, l) != Some(library::resolve(&app.data, path)), true)
+            }
+            _ => (false, false),
+        }
+    };
+    let mut ask = handle.dialog().file().set_parent(&window).set_title(tr!("¿Dónde está ahora?", "Where is it now?"));
+    if exe && !folder {
+        ask = ask.add_filter(tr!("Programas", "Programs"), &["exe", "bat", "cmd", "lnk"]);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        if folder { ask.blocking_pick_folder() } else { ask.blocking_pick_file() }
+    });
+    let Some(path) = picked.await.map_err(|e| e.to_string())? else { return Ok(false) };
+    app.relocate(&id, &path.into_path().map_err(|e| e.to_string())?)?;
+    changed(&handle);
+    Ok(true)
+}
+
 /// Pide una carpeta de juegos y la recuerda. Devuelve si se eligió alguna.
 #[tauri::command]
 async fn add_folder(handle: AppHandle, window: tauri::Window) -> Result<bool, String> {
@@ -983,6 +1071,10 @@ pub fn run() {
             open_emulator,
             show_folder,
             scan_games,
+            missing_games,
+            find_moved,
+            relocate_game,
+            pick_moved,
             add_folder,
             remove_folder,
             add_games,

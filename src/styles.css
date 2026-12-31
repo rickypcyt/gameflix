@@ -372,6 +372,14 @@ img.loading { opacity: 0 !important; }
 .edit-cover, .edit-banner { position: relative; height: 180px; overflow: hidden; border-radius: 8px; background: var(--bg); }
 .edit-save { position: sticky; bottom: 0; margin: 0 -28px; padding: 14px 28px; background: var(--panel); }
 
+.missing { display: grid; gap: 14px; padding: 28px; }
+.missing h2 { margin: 0; padding-right: 50px; overflow-wrap: anywhere; }
+.missing p { margin: 0; }
+.missing section { display: grid; gap: 6px; padding: 14px 16px; border-radius: 8px; background: var(--bg); }
+.missing h3 { margin: 0; font-size: 16px; }
+.missing small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.missing .found { color: #ffcf6b; }
+.missing .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .scan { display: grid; gap: 14px; padding: 28px 28px 0; }
 .scan h2 { padding-right: 50px; }
 .scan h3 { margin: 10px 0 4px; font-size: 16px; }

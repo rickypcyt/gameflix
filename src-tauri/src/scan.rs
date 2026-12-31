@@ -1,7 +1,7 @@
 //! Busca juegos instalados, juegos sueltos, ROMs y emuladores. Solo lee.
 
 use crate::lang::tr;
-use crate::library::{self, Launch, Library};
+use crate::library::{self, Launch, Library, Lost};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -740,6 +740,13 @@ pub fn steam_dir(steam: &Path, app: u32) -> Option<PathBuf> {
     })
 }
 
+/// Si un juego se ha desinstalado de Steam. Si falta el disco de alguna biblioteca, no se sabe.
+pub fn steam_gone(steam: Option<&Path>, app: u32) -> bool {
+    steam.is_some_and(|steam| {
+        steam_roots(steam).iter().all(|root| root.join("steamapps").is_dir()) && steam_dir(steam, app).is_none()
+    })
+}
+
 fn steam_games(steam: &Path) -> Vec<Found> {
     let mut seen = HashSet::new();
     let mut games = vec![];
@@ -848,15 +855,13 @@ fn usual_folders(home: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Busca en Steam, Epic, GOG, las carpetas habituales y las que haya elegido el usuario.
-pub fn scan(lib: &Library, data: &Path, steam: Option<&Path>, home: &Path, folders: &[PathBuf]) -> Scan {
-    let usual = usual_folders(home);
+/// Juegos de Epic, GOG, las carpetas habituales y las que haya elegido el usuario.
+fn collect(folders: &[PathBuf], usual: &[PathBuf]) -> Finds {
     let mut finds = Finds::default();
-    finds.games.extend(steam.map(steam_games).unwrap_or_default());
     finds.games.extend(epic_games());
     finds.games.extend(gog_games());
     let mut seen: Vec<String> = vec![];
-    for folder in folders.iter().chain(&usual) {
+    for folder in folders.iter().chain(usual) {
         // Una carpeta dentro de otra ya mirada no se repite.
         let real = same(folder) + "/";
         if !seen.iter().any(|old| real.starts_with(old)) {
@@ -864,6 +869,67 @@ pub fn scan(lib: &Library, data: &Path, steam: Option<&Path>, home: &Path, folde
             seen.push(real);
         }
     }
+    finds
+}
+
+/// Busca dónde están ahora los juegos perdidos: id y ruta nueva.
+pub fn find_moved(
+    lib: &Library,
+    data: &Path,
+    lost: &[Lost],
+    home: &Path,
+    folders: &[PathBuf],
+) -> BTreeMap<String, String> {
+    let finds = collect(folders, &usual_folders(home));
+    let known = Known::new(lib, data);
+    let place = |lost: &Lost| {
+        let game = lib.games.iter().find(|g| g.id == lost.id)?;
+        Some((lost.id.clone(), new_place(&finds, &known, data, game, lost.from.as_deref()?)?))
+    };
+    lost.iter().filter_map(place).collect()
+}
+
+fn new_place(finds: &Finds, known: &Known, data: &Path, game: &library::Game, from: &Path) -> Option<String> {
+    let launch = game.launch.iter().find(|l| library::target(data, l).as_deref() == Some(from))?;
+    let name = from.file_name()?.to_string_lossy().to_lowercase();
+    // El mismo archivo en otra carpeta, si no es ya de otro juego.
+    let fits = |path: &Path| {
+        path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == name)
+            && !known.files.contains(&same(path))
+    };
+    match launch {
+        Launch::Steam { .. } => None,
+        Launch::Emulator { .. } => {
+            finds.roms.values().flatten().map(|(path, _)| path).find(|path| fits(path)).map(|path| slashes(path))
+        }
+        // Los de Epic se reconocen por su enlace; lo que cambia es la carpeta.
+        Launch::Exe { path, args, .. } if library::resolve(data, path) != from => {
+            let url = args.first()?;
+            let launch = finds.games.iter().flat_map(|g| &g.launch).find(|l| l["args"][0] == url.as_str())?;
+            launch["trackDir"].as_str().filter(|dir| Path::new(dir).is_dir()).map(str::to_owned)
+        }
+        Launch::Exe { .. } => {
+            // Muchos se llaman "game.exe" o "launcher.exe": algo más tiene que coincidir.
+            let title = plain(&game.title);
+            let stem = plain(&from.file_stem()?.to_string_lossy());
+            let telling = stem.len() >= 4 && title.contains(&stem);
+            finds.games.iter().find_map(|found| {
+                let dir = found.dir.as_ref().and_then(|d| d.file_name());
+                let related =
+                    telling || plain(&found.title) == title || from.iter().any(|part| Some(part) == dir);
+                let exes = found.choices.iter().map(String::as_str);
+                let mut exes = exes.chain(found.launch.iter().filter_map(|l| l["path"].as_str()));
+                exes.find(|exe| related && fits(Path::new(exe))).map(str::to_owned)
+            })
+        }
+    }
+}
+
+/// Busca en Steam, Epic, GOG, las carpetas habituales y las que haya elegido el usuario.
+pub fn scan(lib: &Library, data: &Path, steam: Option<&Path>, home: &Path, folders: &[PathBuf]) -> Scan {
+    let usual = usual_folders(home);
+    let mut finds = collect(folders, &usual);
+    finds.games.splice(0..0, steam.map(steam_games).unwrap_or_default());
     for name in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "APPDATA"] {
         if let Some(dir) = std::env::var_os(name) {
             let programs = name == "LOCALAPPDATA";
@@ -1102,6 +1168,35 @@ mod tests {
         }
         assert_eq!(slug("Pokémon: Edición Ñ"), "pokemon-edicion-n");
         assert_eq!(slug("Majora's Mask"), "majoras-mask");
+    }
+
+    #[test]
+    fn finds_where_a_game_moved() {
+        let t = Temp::new("moved");
+        for path in ["Celeste/Celeste.exe", "Otro/game.exe", "Mio/game.exe", "GBA/Zelda.gba"] {
+            t.file(path, b"");
+        }
+        let lib = library::parse(
+            r#"{"emulators":{"m":{"exe":"m.exe"}},"games":[
+            {"id":"c","title":"Celeste","platform":"pc","launch":{"type":"exe","path":"C:/no/Celeste/celeste.exe"}},
+            {"id":"m","title":"Con otro nombre","platform":"pc","launch":{"type":"exe","path":"C:/no/Mio/game.exe"}},
+            {"id":"n","title":"Nada","platform":"pc","launch":{"type":"exe","path":"C:/no/Nada/game.exe"}},
+            {"id":"z","title":"Zelda","platform":"gba","launch":{"type":"emulator","emulator":"m","rom":"C:/no/Zelda.gba"}}]}"#,
+        )
+        .unwrap();
+        let data = Path::new(".");
+        let mut finds = Finds::default();
+        finds.explore(&read_dir(&t.0, 0), true, true);
+        let known = Known::new(&lib, data);
+        let places: Vec<_> = library::lost(&lib, data, &|_| false)
+            .iter()
+            .map(|l| {
+                let game = lib.games.iter().find(|g| g.id == l.id).unwrap();
+                new_place(&finds, &known, data, game, l.from.as_deref().unwrap())
+            })
+            .collect();
+        let at = |path: &str| Some(slashes(&t.0.join(path)));
+        assert_eq!(places, [at("Celeste/Celeste.exe"), at("Mio/game.exe"), None, at("GBA/Zelda.gba")]);
     }
 
     #[test]
