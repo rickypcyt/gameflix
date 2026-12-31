@@ -4,6 +4,7 @@ mod launch;
 mod library;
 mod scan;
 mod state;
+mod uninstall;
 mod wish;
 
 use art::{Candidate, Download, Images, Meta, Metas, Source};
@@ -464,6 +465,27 @@ fn remove_game(handle: AppHandle, app: tauri::State<App>, id: String) -> Result<
     app.reload();
     changed(&handle);
     Ok(())
+}
+
+/// Desinstalador de un juego, si tiene.
+#[tauri::command]
+async fn find_uninstaller(handle: AppHandle, id: String) -> Result<Option<uninstall::Uninstaller>, String> {
+    let search = move || {
+        let app = handle.state::<App>();
+        let lib = app.inner.lock().unwrap().library.clone();
+        uninstall::find(&lib, &app.data, &id)
+    };
+    tauri::async_runtime::spawn_blocking(search).await.map_err(|e| e.to_string())
+}
+
+/// Abre el desinstalador. Si se completa, el juego falta y la interfaz pregunta por él.
+#[tauri::command]
+async fn uninstall_game(handle: AppHandle, id: String) -> Result<(), String> {
+    if handle.state::<App>().inner.lock().unwrap().running.contains_key(&id) {
+        return Err(tr!("Cierra el juego antes de desinstalarlo", "Close the game before uninstalling it"));
+    }
+    let found = find_uninstaller(handle, id).await?;
+    found.ok_or_else(|| tr!("No se encuentra su desinstalador", "Could not find its uninstaller"))?.open()
 }
 
 /// Olvida los textos escritos a mano. La carátula propia se queda.
@@ -1060,6 +1082,8 @@ pub fn run() {
             edit_info,
             reset_edits,
             remove_game,
+            find_uninstaller,
+            uninstall_game,
             choose_banner,
             choose_banner_file,
             reset_banner,

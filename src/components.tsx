@@ -16,6 +16,8 @@ export interface Actions {
   showFolder: (game: Game) => void;
   /** Pregunta antes de quitarlo. */
   remove: (game: Game) => void;
+  /** Busca su desinstalador y pregunta antes de abrirlo. */
+  uninstall: (game: Game) => void;
   stateOf: (game: Game) => GameState;
   isRunning: (game: Game) => boolean;
   platform: (id: string) => string;

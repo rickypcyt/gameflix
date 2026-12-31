@@ -312,13 +312,13 @@ fn win(p: &Path) -> String {
     p.to_string_lossy().replace('/', "\\")
 }
 
-fn normalize(p: impl AsRef<Path>) -> String {
+pub fn normalize(p: impl AsRef<Path>) -> String {
     win(p.as_ref()).trim_end_matches('\\').to_lowercase()
 }
 
 /// Evita vigilar carpetas genéricas como `D:\` o `C:\Windows\System32`, donde
 /// cualquier programa contaría como el juego.
-fn is_specific(dir: &Path) -> bool {
+pub fn is_specific(dir: &Path) -> bool {
     let d = normalize(dir);
     d.matches('\\').count() >= 2 && !d.contains(":\\windows\\") && !d.ends_with("\\desktop")
 }
@@ -364,10 +364,15 @@ fn quote(arg: &str) -> String {
 /// ShellExecute, a diferencia de CreateProcess, muestra el aviso de permisos
 /// cuando el exe los exige y entiende `steam://`.
 fn shell_open(file: &str, args: &[String], cwd: Option<&Path>, admin: bool) -> Result<(), String> {
+    shell_open_raw(file, &args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "), cwd, admin)
+}
+
+/// Con los argumentos ya escritos como los espera el programa.
+pub fn shell_open_raw(file: &str, args: &str, cwd: Option<&Path>, admin: bool) -> Result<(), String> {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let verb = wide(if admin { "runas" } else { "open" });
     let file_w = wide(file);
-    let args_w = wide(&args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
+    let args_w = wide(args);
     let cwd_w = cwd.map(|c| wide(&win(c)));
 
     // SAFETY: todos los punteros son cadenas UTF-16 terminadas en cero que viven

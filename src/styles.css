@@ -180,6 +180,9 @@ img.loading { opacity: 0 !important; }
 .remove-ask h2 { margin: 0 44px 10px 0; font-size: 22px; overflow-wrap: anywhere; }
 .remove-ask p { margin: 0; color: #c9c9d2; line-height: 1.5; }
 
+.remove-ask .uninstaller { display: grid; gap: 4px; margin-top: 14px; padding: 12px 16px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.uninstaller strong { color: var(--text); font-size: 15px; }
+
 .game-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 18px 50px #000b; }
 .game-menu::backdrop { background: none; }
 .game-menu div { display: grid; min-width: 210px; padding: 6px; }

@@ -16,6 +16,7 @@ import {
   showFolder,
   stop,
   toggleFullscreen,
+  uninstallGame,
   wishPrices,
   type Game,
   type Missing,
@@ -27,7 +28,7 @@ import { Card, Details, EmulatorCard, Hero, NowPlaying, Row, type Actions } from
 import { ConsoleIcon } from "./Console";
 import { Picker } from "./Picker";
 import { EditDialog } from "./EditDialog";
-import { GameMenu, RemoveDialog } from "./GameMenu";
+import { GameMenu, RemoveDialog, UninstallDialog } from "./GameMenu";
 import { InfoDialog } from "./InfoDialog";
 import { keptMissing, MissingDialog, saveKept } from "./MissingDialog";
 import { ScanDialog } from "./ScanDialog";
@@ -64,6 +65,7 @@ export default function App({ site }: { site?: Site }) {
   const [infoId, setInfoId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [uninstallId, setUninstallId] = useState<string | null>(null);
   /** Menú del clic derecho: de qué juego y dónde. */
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null);
   const [banner, setBanner] = useState<BannerTarget | null>(null);
@@ -239,6 +241,11 @@ export default function App({ site }: { site?: Site }) {
       setOpenId(null);
       setRemoveId(g.id);
     },
+    uninstall: (g) => {
+      setOpenId(null);
+      setRemoveId(null);
+      setUninstallId(g.id);
+    },
     toggleFavorite: (g) =>
       void setFavorite(g.id, !actions.stateOf(g).favorite).catch((e) => setToast(String(e))),
     stateOf: (g) => data?.state[g.id] ?? EMPTY_STATE,
@@ -253,13 +260,14 @@ export default function App({ site }: { site?: Site }) {
   // De una en una: no se pregunta encima de otra ventana.
   const askingNow =
     asking.length > 0 &&
-    !(context || menu || removeId || infoId || banner || editId || openId || scanning || wishing || wishId);
+    !(context || menu || removeId || uninstallId || infoId || banner || editId || openId || scanning || wishing || wishId);
   const pad = useGamepad({
     back: () => {
       if (askingNow) askLater();
       else if (context) setContext(null);
       else if (menu) setMenu(null);
       else if (removeId) setRemoveId(null);
+      else if (uninstallId) setUninstallId(null);
       else if (infoId) setInfoId(null);
       else if (banner) setBanner(null);
       else if (editId) setEditId(null);
@@ -318,6 +326,7 @@ export default function App({ site }: { site?: Site }) {
   const openGame = games.find((g) => g.id === openId);
   const editGame = games.find((g) => g.id === editId);
   const removing = games.find((g) => g.id === removeId);
+  const uninstalling = games.find((g) => g.id === uninstallId);
   const contextGame = games.find((g) => g.id === context?.id);
   const infoGame = games.find((g) => g.id === infoId);
 
@@ -603,7 +612,26 @@ export default function App({ site }: { site?: Site }) {
               (e) => setToast(String(e)),
             );
           }}
+          onUninstall={() => actions.uninstall(removing)}
           onClose={() => setRemoveId(null)}
+        />
+      )}
+      {uninstalling && (
+        <UninstallDialog
+          key={`uninstall:${uninstalling.id}`}
+          game={uninstalling}
+          onUninstall={() => {
+            setUninstallId(null);
+            uninstallGame(uninstalling.id).then(
+              () => setToast(t("Abriendo el desinstalador…", "Opening the uninstaller…")),
+              (e) => setToast(String(e)),
+            );
+          }}
+          onFolder={() => {
+            setUninstallId(null);
+            actions.showFolder(uninstalling);
+          }}
+          onClose={() => setUninstallId(null)}
         />
       )}
       {openGame && (

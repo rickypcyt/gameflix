@@ -170,6 +170,13 @@ export const chooseBannerFile = (key: string, file: File) =>
 export const editInfo = (id: string, changes: Edits) => invoke<void>("edit_info", { id, changes });
 /** Lo quita de la biblioteca, no del PC. */
 export const removeGame = (id: string) => invoke<void>("remove_game", { id });
+/** `place` es el archivo que se abre; nada si lo desinstala Steam. */
+export interface Uninstaller {
+  name: string | null;
+  place: string | null;
+}
+export const findUninstaller = (id: string) => invoke<Uninstaller | null>("find_uninstaller", { id });
+export const uninstallGame = (id: string) => invoke<void>("uninstall_game", { id });
 export const resetEdits = (id: string) => invoke<void>("reset_edits", { id });
 export const resetBanner = (key: string) => invoke<void>("reset_banner", { key });
 export const resetInfo = (id: string) => invoke<void>("reset_info", { id });

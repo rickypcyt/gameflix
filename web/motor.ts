@@ -152,6 +152,8 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   choose_banner_file: (bytes, { headers }) =>
     void (data.banners = { ...data.banners, [decodeURIComponent(headers.key)]: picture(bytes) }),
   remove_game: ({ id }) => void (data.games = data.games.filter((g) => g.id !== id)),
+  find_uninstaller: () => null,
+  uninstall_game: () => only(t("Los juegos se desinstalan", "Games are uninstalled")),
   edit_info: ({ id, changes }: { id: string; changes: Edits }) =>
     edit(id, { ...changes, ...(changes.year === 0 && { year: null }), edited: true }),
   reset_edits: ({ id }) => edit(id, originals.get(id)!),
@@ -176,7 +178,7 @@ const commands: Record<string, (args: Args, options?: Args) => unknown> = {
   "plugin:event|listen": ({ handler }) => (listeners.add(handler), handler),
   "plugin:event|unlisten": ({ eventId }) => void listeners.delete(eventId),
 };
-const SILENT = /^(language|set_language|snapshot|scan_games|missing_games|find_moved|search_info|wish_prices|check_update|plugin:)/;
+const SILENT = /^(language|set_language|snapshot|scan_games|missing_games|find_moved|find_uninstaller|search_info|wish_prices|check_update|plugin:)/;
 
 const plain = (text: string) =>
   text.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
