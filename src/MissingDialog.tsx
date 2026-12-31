@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { findMoved, pickMoved, relocateGame, removeGame, type Game, type Missing } from "./api";
-import { Modal } from "./components";
+import { Banner, Img, Modal } from "./components";
 import { t } from "./i18n";
 
 const KEPT = "sin-preguntar";
@@ -47,62 +47,137 @@ export function MissingDialog(props: {
     }
   };
 
-  const title =
-    missing.length === 1
-      ? `${t("No encuentro", "Can't find")} ${missing[0].game.title}`
-      : `${t("No encuentro", "Can't find")} ${missing.length} ${t("juegos", "games")}`;
+  const one = missing.length === 1 ? missing[0].game : null;
+  const title = one
+    ? `${t("No encuentro", "Can't find")} ${one.title}`
+    : `${t("No encuentro", "Can't find")} ${missing.length} ${t("juegos", "games")}`;
+  const found = missing.flatMap(({ id }) => (moved?.[id] ? [[id, moved[id]]] : []));
+  const useAll = async () => {
+    for (const [id, path] of found) await relocateGame(id, path);
+  };
   return (
-    <Modal label={title} style={{ width: "min(720px, 92vw)" }} onClose={onClose}>
-      <div className="missing" aria-busy={busy}>
-        <h2>{title}</h2>
-        <p className="meta">
-          {t(
-            "¿Lo has borrado o lo has cambiado de sitio? Tu tiempo jugado se conserva.",
-            "Did you delete it or move it somewhere else? Your play time is kept.",
+    <Modal
+      label={title}
+      style={{ width: "min(760px, 92vw)" }}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" disabled={busy} onClick={onClose}>
+            {t("Ahora no", "Not now")}
+          </button>
+          <span className="space" />
+          {found.length > 1 && (
+            <button className="btn primary" disabled={busy} onClick={() => run(useAll)}>
+              {t(`Usar las ${found.length} ubicaciones nuevas`, `Use the ${found.length} new locations`)}
+            </button>
           )}
-        </p>
-        {missing.map(({ id, place, game }) => {
-          const found = moved?.[id];
-          return (
-            <section key={id}>
-              <h3>{game.title}</h3>
-              <small>
-                {place ? `${t("Estaba en", "It was in")} ${place}` : t("Ya no está instalado en Steam", "No longer installed on Steam")}
-              </small>
-              {place && !moved && <small>{t("Buscando si se ha movido…", "Checking whether it moved…")}</small>}
-              {found && (
-                <small className="found">
-                  {t("Lo he encontrado en", "Found it in")} {found}
-                </small>
-              )}
-              <div className="buttons">
-                {found && (
-                  <button className="btn primary" disabled={busy} onClick={() => run(() => relocateGame(id, found))}>
-                    {t("Usar esta ubicación", "Use this location")}
-                  </button>
-                )}
-                {place && (
-                  <button className="btn" disabled={busy} onClick={() => run(() => pickMoved(id))}>
-                    {t("Lo he movido…", "I moved it…")}
-                  </button>
-                )}
-                <button className="btn" disabled={busy} onClick={() => run(() => removeGame(id))}>
-                  {t("Lo he borrado", "I deleted it")}
-                </button>
-                <button
-                  className="btn"
-                  disabled={busy}
-                  title={t("Se queda en Gameflix y no se vuelve a preguntar", "It stays in Gameflix and you won't be asked again")}
-                  onClick={() => run(() => saveKept([...keptMissing(), id]))}
-                >
-                  {t("Dejarlo así", "Leave it")}
-                </button>
-              </div>
-            </section>
-          );
-        })}
+        </>
+      }
+    >
+      {one && (one.hero || one.cover) && (
+        <div className="sheet-banner missing-banner">
+          <Banner game={one} />
+        </div>
+      )}
+      <div className="missing" aria-busy={busy}>
+        <header>
+          <h2>{title}</h2>
+          <p>
+            {t(
+              "¿Lo has borrado o lo has cambiado de sitio?",
+              "Did you delete it or move it somewhere else?",
+            )}
+          </p>
+        </header>
         {error && <p className="problem">{error}</p>}
+        {missing.map((m) => (
+          <Lost
+            key={m.id}
+            {...m}
+            alone={one !== null}
+            searching={!moved}
+            found={moved?.[m.id]}
+            busy={busy}
+            run={run}
+          />
+        ))}
       </div>
     </Modal>
+  );
+}
+
+function Lost(props: Missing & {
+  game: Game;
+  /** Es el único que falta: su nombre ya está en el título. */
+  alone: boolean;
+  searching: boolean;
+  found: string | undefined;
+  busy: boolean;
+  run: (action: () => unknown) => void;
+}) {
+  const { id, place, game, alone, searching, found, busy, run } = props;
+  return (
+    <section className="lost">
+      <div className="lost-cover">
+        <span>{game.title}</span>
+        <Img className="lost-image" src={game.cover} />
+      </div>
+      <div className="lost-body">
+        {!alone && <h3>{game.title}</h3>}
+        {place ? (
+          <dl>
+            <dt>{t("Antes", "Before")}</dt>
+            <dd className="gone">{place}</dd>
+            <dt>{t("Ahora", "Now")}</dt>
+            {found ? (
+              <dd className="found">{found}</dd>
+            ) : (
+              <dd className={searching ? "searching" : undefined}>
+                {searching
+                  ? t("Buscándolo en tus carpetas…", "Looking in your folders…")
+                  : t("No está en tus carpetas de juegos", "Not in your game folders")}
+              </dd>
+            )}
+          </dl>
+        ) : (
+          <p>{t("Ya no está instalado en Steam.", "It is no longer installed on Steam.")}</p>
+        )}
+        <div className="buttons">
+          {found && (
+            <button key="use" className="btn primary" disabled={busy} onClick={() => run(() => relocateGame(id, found))}>
+              {t("Usar la nueva", "Use the new one")}
+            </button>
+          )}
+          {place && (
+            <button
+              key="pick"
+              className={found ? "btn" : "btn primary"}
+              disabled={busy}
+              onClick={() => run(() => pickMoved(id))}
+            >
+              {found ? t("Está en otro sitio…", "It's somewhere else…") : t("Lo he movido…", "I moved it…")}
+            </button>
+          )}
+          <button
+            key="gone"
+            className="btn"
+            disabled={busy}
+            title={t("Lo quita de Gameflix. Tu tiempo jugado se conserva", "Removes it from Gameflix. Your play time is kept")}
+            onClick={() => run(() => removeGame(id))}
+          >
+            {t("Lo he borrado", "I deleted it")}
+          </button>
+          <button
+            key="keep"
+            className="link"
+            disabled={busy}
+            title={t("Se queda en Gameflix tal como está", "It stays in Gameflix as it is")}
+            onClick={() => run(() => saveKept([...keptMissing(), id]))}
+          >
+            {t("No volver a preguntar", "Don't ask again")}
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
